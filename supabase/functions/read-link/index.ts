@@ -365,7 +365,7 @@ export async function handler(req: Request): Promise<Response> {
     const u = safeUrl(body.url || "");
     if (!u) return json({ ok: false, error: "bad_url" }, 400);
     return json(await readLink(u));
-  } catch { return json({ ok: false, error: "failed" }); }
+  } catch (e) { return json({ ok: false, error: "failed", detail: String((e as Error)?.message || e).slice(0, 200) }); }
 }
 
 Deno.serve(handler);

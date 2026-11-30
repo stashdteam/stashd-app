@@ -50,7 +50,7 @@
   function boardName(id) { var b = db.boards.find(function (x) { return x.id === id; }) || (db.shared || []).find(function (x) { return x.id === id; }); return b ? b.name : ''; }
   function persist() { return CLOUD ? true : save(KEY.data(user.id), db); }
   var toastTimer;
-  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600); }
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, Math.max(2600, String(msg).length * 55)); }
 
   /* ---------- backend ---------- */
   var CFG = window.STASHD_CONFIG || {};
@@ -661,11 +661,25 @@
     return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
   }
   // Re-check one item's price and stock on the store (cloud only). Resolves to { status, item, changes } or null.
+  // Last reason a refresh failed, in plain words (shown to the user).
+  var refreshProblem = '';
   async function refreshItem(it) {
+    refreshProblem = '';
     if (!CLOUD || !sb || !it.url) return null;
     try {
-      var r = await Promise.race([sb.functions.invoke('read-link', { body: { action: 'refresh', item_id: it.id } }), new Promise(function (res) { setTimeout(function () { res(null); }, 15000); })]);
-      if (!r || r.error || !r.data || !r.data.ok) return null;
+      var r = await Promise.race([sb.functions.invoke('read-link', { body: { action: 'refresh', item_id: it.id } }), new Promise(function (res) { setTimeout(function () { res(null); }, 20000); })]);
+      if (!r) { refreshProblem = 'The store took too long to answer.'; return null; }
+      if (r.error || !r.data || !r.data.ok) {
+        var st = r.error && r.error.context && r.error.context.status, body = r.data || {};
+        if (r.error && r.error.context && r.error.context.json) { try { body = await r.error.context.clone().json(); } catch (e) {} }
+        var code = body.error || '';
+        refreshProblem = st === 404 && !code ? 'The link reader isn\'t deployed (Supabase → Edge Functions → read-link).'
+          : code === 'bad_url' ? 'The link reader on Supabase is an old version. Paste the latest read-link code and Deploy.'
+          : code === 'auth' || st === 401 ? 'Sign out and back in, then try again. (If it keeps happening: turn Verify JWT off for read-link.)'
+          : code === 'not_found' ? 'This item couldn\'t be found. Reload the page.'
+          : 'Error ' + (st || '') + ' ' + (code || (r.error && r.error.message) || '') + (body.detail ? ': ' + body.detail : '');
+        return null;
+      }
       ['price', 'was_price', 'currency', 'sold_out', 'home_price', 'home_currency', 'prev_price', 'price_changed_at', 'last_checked_at', 'check_status'].forEach(function (k) { if (k in r.data.item) it[k] = r.data.item[k]; });
       return r.data;
     } catch (e) { return null; }
@@ -1100,7 +1114,7 @@
       rb.disabled = true; rb.textContent = 'Checking…';
       var r = await refreshItem(it);
       rb.disabled = false; rb.textContent = '↻ Refresh price';
-      if (!r) return toast('Couldn\'t check right now. Try again later.');
+      if (!r) return toast('Couldn\'t check: ' + (refreshProblem || 'try again later.'));
       paint(); paintChecked(); loadHistory(); renderHome();
       var pi = s.querySelector('[data-f=price]'); if (pi) pi.value = it.price == null ? '' : it.price;
       var hi = s.querySelector('[data-home]'); if (hi) hi.value = it.home_price == null ? '' : it.home_price;
