@@ -239,7 +239,10 @@ export function planUpdate(item: Item, res: Product, now: string, conv: Conv = {
   const currencyChanged = !!itemCur && !!resCur && itemCur !== resCur;              // e.g. the store now shows GBP instead of EUR
   const old = item.price == null ? null : Number(item.price);
   if (res.price != null && (currencyChanged || old == null || Math.abs(old - res.price) >= 0.01)) {
-    upd.price = res.price; upd.was_price = res.was_price ?? null; upd.price_changed_at = now;
+    upd.price = res.price; upd.price_changed_at = now;
+    // Old price: the store's pre-sale price if it shows a sale; otherwise the price before this update.
+    const storeSale = res.was_price != null && res.was_price > res.price ? res.was_price : null;
+    upd.was_price = storeSale ?? (currencyChanged ? null : old);
     if (newCur && newCur !== itemCur) upd.currency = newCur;
     if (!currencyChanged) {
       upd.prev_price = old;
@@ -251,6 +254,9 @@ export function planUpdate(item: Item, res: Product, now: string, conv: Conv = {
         notes.push({ kind: newHome < oldHome ? "price_drop" : "price_up", old_price: oldHome, new_price: newHome, currency: home || null });
       }
     }
+  }
+  else if (res.price != null && res.was_price != null && res.was_price > res.price && Number(item.was_price) !== res.was_price) {
+    upd.was_price = res.was_price;
   }
   // Converted price, always in the owner's current profile currency
   if (conv.home && conv.newHome != null && (upd.price != null || item.home_currency !== conv.home)) {

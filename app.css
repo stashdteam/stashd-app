@@ -393,3 +393,9 @@ body.locked #toast.show{transform:translate(-50%,0)}
 .pill.tog[aria-checked=true] .knob{background:var(--accent)}
 .pill.tog[aria-checked=true] .knob::after{transform:translateX(.75rem)}
 [hidden]{display:none!important}
+/* old price info */
+.field .lab{display:flex;align-items:center;gap:.35rem;margin-bottom:.35rem;font-weight:600;font-size:.875rem}
+.info{width:1.15rem;height:1.15rem;border-radius:50%;border:1.5px solid var(--muted);color:var(--muted);font-size:.6875rem;font-weight:800;font-style:italic;line-height:1;display:inline-grid;place-items:center;padding:0;font-family:Georgia,serif}
+.info[aria-expanded=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.tip{background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:.55rem .75rem;font-size:.8125rem;color:var(--muted);margin:-.2rem 0 .7rem}
+.price .rose{font-weight:600;font-size:.875rem;color:var(--muted);margin-left:.4rem}

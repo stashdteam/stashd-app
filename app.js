@@ -736,13 +736,16 @@
     });
   }
 
+  var OLD_TIP = 'What it cost before: the store&#39;s price before a sale, or, if the price changed when we checked, the price before that change.';
   function priceHtml(it) {
     var home = myCurrency();
     var curOpts = CURRENCIES.indexOf(it.currency) < 0 && it.currency ? [it.currency].concat(CURRENCIES) : CURRENCIES;
     return '<div class="pricebox">' +
       '<div class="pr3"><label class="field"><span>Price</span><input type="text" inputmode="decimal" data-f="price" value="' + (it.price == null ? '' : it.price) + '" placeholder="0"></label>' +
       '<label class="field"><span>Currency</span><select data-f="currency">' + curOpts.map(function (c) { return '<option' + (c === it.currency ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field"><span>Old price</span><input type="text" inputmode="decimal" data-f="was_price" value="' + (it.was_price == null ? '' : it.was_price) + '" placeholder="If on sale"></label></div>' +
+      '<div class="field"><span class="lab">Old price <button class="info" type="button" aria-expanded="false" aria-label="What is old price?" title="' + OLD_TIP + '">i</button></span>' +
+        '<input type="text" inputmode="decimal" data-f="was_price" aria-label="Old price" value="' + (it.was_price == null ? '' : it.was_price) + '" placeholder="If on sale"></div></div>' +
+      '<p class="tip" hidden>' + OLD_TIP + '</p>' +
       '<div class="conv" data-conv' + (it.currency && it.currency !== home ? '' : ' hidden') + '>' +
         '<label class="field"><span>In ' + esc(home) + ' (your currency)</span><input type="text" inputmode="decimal" data-home value="' + (it.home_price == null ? '' : it.home_price) + '" placeholder="Converting…"></label>' +
         '<small class="muted" data-convnote></small></div>' +
@@ -751,6 +754,8 @@
   // Keeps the converted price in step with price/currency unless the user typed it in themselves.
   function bindPrice(root, it, onChange) {
     var home = myCurrency(), box = root.querySelector('[data-conv]'), input = root.querySelector('[data-home]'), note = root.querySelector('[data-convnote]');
+    var info = root.querySelector('.pricebox .info'), tip = root.querySelector('.pricebox .tip');
+    if (info && tip) info.onclick = function () { tip.hidden = !tip.hidden; info.setAttribute('aria-expanded', !tip.hidden); };
     if (!box) return function () {};
     var manual = false, seq = 0;
     input.addEventListener('input', function () { manual = true; it.home_price = num(input.value); it.home_currency = home; note.textContent = 'Typed in by you.'; onChange('home_price'); });
@@ -1079,7 +1084,7 @@
     function paint() {
       head.innerHTML = '<h2 style="margin-right:0">' + esc(it.title || 'Untitled item') + '</h2>' +
         '<p class="muted"><span class="brand">' + esc(it.brand) + '</span>' + (it.board_id ? ' · ' + esc(boardName(it.board_id)) : '') + '</p>' +
-        (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : '') + '</div>' : '') + convLine(it);
+        (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : it.was_price != null && it.was_price < it.price ? '<span class="rose">was ' + esc(fmt(it.was_price)) + ' ↑</span>' : '') + '</div>' : '') + convLine(it);
       var t = hero.querySelector('.tags'); if (t) t.remove(); hero.insertAdjacentHTML('beforeend', tagsHtml(it));
       bb.textContent = it.bought ? '↩ Move to To buy' : '✓ Mark as bought';
     }
@@ -1119,6 +1124,7 @@
       if (!r) return toast('Couldn\'t check: ' + (refreshProblem || 'try again later.'));
       paint(); paintChecked(); loadHistory(); renderHome();
       var pi = s.querySelector('[data-f=price]'); if (pi) pi.value = it.price == null ? '' : it.price;
+      var wi = s.querySelector('[data-f=was_price]'); if (wi) wi.value = it.was_price == null ? '' : it.was_price;
       var hi = s.querySelector('[data-home]'); if (hi) hi.value = it.home_price == null ? '' : it.home_price;
       toast(r.changes.length ? r.changes.map(function (c) { return changeText(c, it.currency); }).join(' · ') : STATUS[r.status] || 'No change. Price is still ' + money(it.price, it.currency) + '.');
     };
