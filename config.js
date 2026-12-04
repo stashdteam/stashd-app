@@ -5,5 +5,7 @@ window.STASHD_CONFIG = {
   supabaseUrl: 'https://fmwwzixstqlytalqwuda.supabase.co',
   supabaseKey: 'sb_publishable_ZWRjp2JJOI5oAcxhjRuVpA_p8p3Sa8h',
   // Turn these on once each provider is set up in Supabase → Authentication → Sign In / Providers.
-  providers: { google: true, apple: false }
+  providers: { google: true, apple: false },
+  // Address of the link reader function in Supabase (it was created as "clever-worker" and later renamed in the dashboard)
+  readerFunction: 'clever-worker'
 };

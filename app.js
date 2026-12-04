@@ -55,6 +55,8 @@
   /* ---------- backend ---------- */
   var CFG = window.STASHD_CONFIG || {};
   var CLOUD = !!(CFG.supabaseUrl && CFG.supabaseKey);
+  // The link reader's address in Supabase (Edge Functions → your function → Overview shows it). Set in config.js.
+  var READER_FN = CFG.readerFunction || 'read-link';
   var sb = null;
   var COLS = ['id', 'user_id', 'board_id', 'url', 'title', 'brand', 'image_url', 'price', 'was_price', 'currency', 'size', 'sizes', 'note', 'sold_out', 'bought', 'in_budget', 'home_price', 'home_currency', 'images', 'created_at'];
   function row(it) { var r = {}; COLS.forEach(function (k) { if (it[k] !== undefined) r[k] = it[k]; }); return r; }
@@ -667,13 +669,13 @@
     refreshProblem = '';
     if (!CLOUD || !sb || !it.url) return null;
     try {
-      var r = await Promise.race([sb.functions.invoke('read-link', { body: { action: 'refresh', item_id: it.id } }), new Promise(function (res) { setTimeout(function () { res(null); }, 20000); })]);
+      var r = await Promise.race([sb.functions.invoke(READER_FN, { body: { action: 'refresh', item_id: it.id } }), new Promise(function (res) { setTimeout(function () { res(null); }, 20000); })]);
       if (!r) { refreshProblem = 'The store took too long to answer.'; return null; }
       if (r.error || !r.data || !r.data.ok) {
         var st = r.error && r.error.context && r.error.context.status, body = r.data || {};
         if (r.error && r.error.context && r.error.context.json) { try { body = await r.error.context.clone().json(); } catch (e) {} }
         var code = body.error || '';
-        refreshProblem = st === 404 && !code ? 'The link reader isn\'t deployed (Supabase → Edge Functions → read-link).'
+        refreshProblem = st === 404 && !code ? 'The link reader wasn\'t found at "' + READER_FN + '". Check readerFunction in config.js.'
           : code === 'bad_url' ? 'The link reader on Supabase is an old version. Paste the latest read-link code and Deploy.'
           : code === 'auth' || st === 401 ? 'Sign out and back in, then try again. (If it keeps happening: turn Verify JWT off for read-link.)'
           : code === 'not_found' ? 'This item couldn\'t be found. Reload the page.'
@@ -865,7 +867,7 @@
     if (CLOUD && sb && user) {
       try {
         var fr = await Promise.race([
-          sb.functions.invoke('read-link', { body: { url: url } }),
+          sb.functions.invoke(READER_FN, { body: { url: url } }),
           new Promise(function (res) { setTimeout(function () { res(null); }, 15000); })
         ]);
         if (fr && !fr.error && fr.data && fr.data.ok) return Object.assign({}, fr.data, { ok: true, viaReader: true });
