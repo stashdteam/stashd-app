@@ -247,3 +247,16 @@ label.field>span,.field .lab,.sheet h3,.sum .muted,.blegend,.budget .brow span,.
 .bhead2{padding-bottom:.4rem}
 .home .seg[role=tablist]{margin-top:.6rem}
 .grid{margin-top:.6rem}
+
+/* sign-up / sign-in: centred brand moment, left-aligned form */
+.auth{padding-top:max(3.5rem,env(safe-area-inset-top))}
+.auth>.wm{text-align:center;font-size:3.25rem}
+.auth>.tagline{text-align:center;margin:.7rem 0 1.8rem}
+.auth .notice{text-align:left}
+
+/* empty states: padded like the page, calm and centred */
+.tiles>p{grid-column:1/-1;padding:0 1.15rem}
+.xempty{grid-column:1/-1;text-align:center;padding:2.5rem 1.6rem 1rem;border-top:1px solid var(--line)}
+.xempty .xe-t{font-family:var(--serif);font-size:1.35rem;margin-bottom:.5rem}
+.xempty .muted{font-size:.9375rem;max-width:20rem;margin:0 auto 1.3rem}
+.xempty .btn{min-width:12rem}

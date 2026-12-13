@@ -316,7 +316,6 @@
       '<main class="auth">' +
         '<h1 class="wm">Stash<span>d</span></h1>' +
         '<p class="tagline">Like it. Stash it. Buy it.</p>' +
-        '<ul class="perks"><li>Save from any store or ad</li><li>Sort it into boards</li><li>Mark what you bought</li></ul>' +
         (note ? '<p class="notice">' + esc(note) + '</p>' : hasPending() ? '<p class="notice">Sign in to stash the link you just shared.</p>' : '') +
         '<div class="seg" role="tablist">' +
           '<button type="button" role="tab" data-mode="signup" aria-selected="' + up + '">Create account</button>' +
@@ -1989,7 +1988,10 @@
     }
     if (!document.body.contains(pop)) return;
     pop.innerHTML = boards.length ? boards.map(function (b) { return tileHtml(b, covers[b.id], owners[b.user_id]); }).join('')
-      : '<p class="muted">No public boards yet. Make one of yours public to be the first!</p>';
+      : '<div class="xempty"><p class="xe-t">Nothing here yet</p><p class="muted">Public boards from the Stashd community will show up here. Make one of yours public to be the first.</p>' +
+        '<button class="btn" type="button" id="xMakePublic">Choose a board</button></div>';
+    var mp = document.getElementById('xMakePublic');
+    if (mp) mp.onclick = function () { goHome(); if (db.boards[0]) { ui.board = db.boards[0].id; renderHome(); openBoardEditor(db.boards[0]); } };
     pop.querySelectorAll('[data-bid]').forEach(function (x) { x.onclick = function () { nav({ b: x.dataset.bid }); }; });
   }
 
