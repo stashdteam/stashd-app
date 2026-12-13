@@ -1019,7 +1019,7 @@
     var readerLine = info.copied ? '' : info.viaShortcut ? 'Read from the page in your Safari.' : info.viaReader ? 'Read by the Stashd reader.' : info.reader ? 'Stashd reader: ' + (READER[info.reader] || info.reader) : '';
     body.innerHTML = (hint ? '<p class="hint">' + esc(hint) + '</p>' : '') + (readerLine ? '<p class="muted small" style="margin-top:.5rem">' + esc(readerLine) + '</p>' : '') +
       (dupe ? '<p class="hint">You already stashed this link. Saving again adds a second copy.</p>' : '') +
-      '<h3>Price</h3>' + priceHtml(it) +
+      priceHtml(it) +
       '<h3>Board</h3>' + boardChips(it) + sizeHtml(it) +
       '<label class="field" style="margin-top:1rem"><span>Note (optional)</span><textarea data-f="note" maxlength="300" placeholder="Wait for payday? Ask for it as a gift?"></textarea></label>' +
       detailsHtml(it, needsHelp && !info.title) +
@@ -1056,10 +1056,10 @@
       heroHtml(it, 'iHero') + '<div class="coverrow" id="coverRow" hidden><button class="btn small" type="button" id="coverBtn">Set as cover photo</button></div>' +
       '<div id="iHead"></div>' +
       '<div class="row act">' +
-        (safeLink(it.url) ? '<a class="btn primary" id="openStore" href="' + esc(safeLink(it.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a>' : '') +
+        (safeLink(it.url) ? '<a class="btn primary" id="openStore" href="' + esc(safeLink(it.url)) + '" target="_blank" rel="noopener noreferrer">Open store</a>' : '') +
         '<button class="btn" type="button" id="boughtBtn"></button>' +
       '</div>' +
-      '<h3>Price</h3>' + priceHtml(it) +
+      priceHtml(it) +
       (CLOUD && safeLink(it.url) ? '<div class="refresh"><button class="btn small" type="button" id="refreshBtn">↻ Refresh price</button><small class="muted" id="checkedAt"></small></div><div id="history"></div>' : '') +
       (mine ? '<h3>Board <span class="muted small">· tap one to move it</span></h3>' + boardChips(it) : '') +
       '<div class="stack" style="margin-top:.6rem"><button class="btn block" type="button" id="copyBtn">Copy to another board</button></div>' +
@@ -1634,12 +1634,13 @@
 
   function cardHtml(it) {
     var img = safeImg(it.image_url);
-    var sub = [it.brand ? '<span class="brand">' + esc(it.brand) + '</span>' : '', it.price != null ? esc(money(it.price, it.currency)) : ''].filter(Boolean).join(' · ');
     return '<button class="card" type="button" data-id="' + esc(it.id) + '">' +
       '<div class="ph' + (img ? '' : ' none') + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : letter(it)) + tagsHtml(it) + '</div>' +
-      '<div class="meta"><b>' + esc(it.title || 'Untitled item') + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + convLine(it) +
-      (it.in_budget === false ? '<small class="nb">Not in budget</small>' : '') + '</div></button>';
+      '<div class="meta">' + (it.brand ? '<span class="br">' + esc(it.brand) + '</span>' : '') + '<b>' + esc(it.title || 'Untitled item') + '</b>' +
+      (it.price != null ? '<span class="pr">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : '') + '</span>' : '') +
+      convLine(it) + (it.in_budget === false ? '<small class="nb">Not in budget</small>' : '') + '</div></button>';
   }
+
 
   /* ---------- create / edit board ---------- */
   function openBoardEditor(b, done, focus) {
@@ -1945,7 +1946,7 @@
   }
   async function renderExplore() {
     document.title = 'Explore · Stashd';
-    app.innerHTML = '<div class="home has-tabs"><header class="top"><h1 class="wm">Explore</h1></header>' +
+    app.innerHTML = '<div class="home has-tabs"><header class="top"><h1 class="ptitle">Explore</h1></header>' +
       '<label class="field"><span class="sr">Search</span><input type="search" id="xq" placeholder="Search people and boards" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>' +
       '<div id="xres"></div><h2 class="sec" id="xh">Popular boards</h2><section class="tiles" id="xpop"><p class="loading muted">Loading…</p></section></div>' + (user ? tabbarHtml('explore') : '');
     if (user) bindTabbar();

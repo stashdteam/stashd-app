@@ -23,8 +23,9 @@ A mobile app (iPhone and Android) where you save products you spot in social med
 Nesaa, "Embroidered Gabardine Pants in Beige": EGP 2,699 (was 2,850, 5% off), sold out. Page: https://www.nesaaonline.com/products/embroidered-gabardine-pants-in-beige
 
 ## Brand and design
-- Header is plain text: "Stash" in bold with the "d" in the accent color. No logo for now (an app icon is still to be decided).
-- Theme (neutral beige and brown, no pink): background #F3EBDD, cards #FBF7F0, text #3F2A1E, accent #8A5A3C, border #E2D5C1. Dark mode: background #1C1612, cards #271F19, text #F3EBDD, accent #D6A97E.
+- Header is plain text: "Stash" in bold with the "d" in the accent color. No logo for now (an app icon is still to be decided; the placeholder is a white "S" and rose "d" on burgundy-black).
+- Theme (chosen Dec 2026, "option 2"): white background with shades of burgundy, editorial style. Light: background #FFFFFF, surface #FBF6F7, text #3A1118, burgundy (buttons, active tabs) #7A1F2E, rose highlight #A8445A, lines #EEDFE2. Dark: background #1A0D10, surface #26141A, text #F7ECEE, accent #C25466, buttons #9E2B3D, lines #3E2328. No pink.
+- Style (in `theme.css`, loaded after `app.css`): square corners, hairline borders, serif headings (New York / ui-serif), small uppercase spaced labels for short text only (tabs, buttons, labels; never names, notes or messages), photos edge to edge, underlined text tabs, solid square burgundy buttons.
 - Tone: friendly, short, a little cheeky.
 
 ## Tech plan
@@ -63,7 +64,7 @@ Done: web prototype, UX flow, brand direction, launch plan workbook, accounts se
 - Answer in short, mobile-friendly messages; lead with the answer.
 - Ask before big decisions; do not assume a store, price, or rule that may have changed. Check current official docs.
 - Label estimates, and never present a guess as a verified price.
-- Keep the beige and brown theme, and the plain-text "Stashd" header.
+- Keep the white + burgundy editorial theme (`theme.css`), and the plain-text "Stashd" header.
 - When writing code, keep changes small and explain each step briefly.
 
 ## Files and links
