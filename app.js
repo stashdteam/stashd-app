@@ -965,7 +965,7 @@
     var s = sheet('<h2>Add a link</h2><p class="muted" style="margin-bottom:1rem">Paste a product link from any store or ad.</p>' +
       '<form id="addForm" novalidate><label class="field"><span>Link</span><input type="url" name="url" inputmode="url" autocomplete="off" placeholder="https://…" required></label>' +
       '<p class="err" id="addErr"></p><div class="row">' + (canPaste ? '<button class="btn" type="button" id="pasteBtn">Paste</button>' : '') + '<button class="btn primary" type="submit">Next</button></div></form>' +
-      '<div class="stack"><button class="link" type="button" id="sampleBtn">Try a sample link (Nesaa pants)</button><button class="link" type="button" id="setupBtn">Set up Share to Stashd</button></div>');
+      '<div class="stack"><button class="link" type="button" id="setupBtn">Set up Share to Stashd</button></div>');
     var input = s.querySelector('input[name=url]');
     setTimeout(function () { input.focus(); }, 60);
     s.querySelector('#addForm').onsubmit = function (e) {
@@ -978,7 +978,6 @@
       navigator.clipboard.readText().then(function (t) { var url = extractUrl(t); if (url) openSave(url); else { input.value = t; s.querySelector('#addErr').textContent = 'No link found on your clipboard.'; } })
         .catch(function () { s.querySelector('#addErr').textContent = 'Paste was blocked. Long-press the box and tap Paste instead.'; });
     };
-    s.querySelector('#sampleBtn').onclick = function () { openSave(SAMPLE_URL); };
     s.querySelector('#setupBtn').onclick = openSetup;
   }
 

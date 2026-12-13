@@ -260,3 +260,10 @@ label.field>span,.field .lab,.sheet h3,.sum .muted,.blegend,.budget .brow span,.
 .xempty .xe-t{font-family:var(--serif);font-size:1.35rem;margin-bottom:.5rem}
 .xempty .muted{font-size:.9375rem;max-width:20rem;margin:0 auto 1.3rem}
 .xempty .btn{min-width:12rem}
+
+/* avatar letters: perfectly centred (don't inherit the tab labels' letter spacing) */
+.av{letter-spacing:0!important;text-indent:0;line-height:1;padding:0;text-transform:uppercase;font-feature-settings:"tnum"}
+/* text fields: focus shows a thicker burgundy underline, not a box */
+input[type=text]:focus-visible,input[type=email]:focus-visible,input[type=password]:focus-visible,input[type=url]:focus-visible,
+input[type=number]:focus-visible,input[type=search]:focus-visible,select:focus-visible{outline:none!important;border-bottom-color:var(--accent);box-shadow:inset 0 -1px 0 var(--accent)}
+textarea:focus-visible{outline:none!important;border-color:var(--accent)}
