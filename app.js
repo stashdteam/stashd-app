@@ -1506,9 +1506,12 @@
 
   /* ---------- tab bar ---------- */
   function tabbarHtml(active) {
-    function tab(id, label, icon) { return '<button class="tab" type="button" data-go="' + id + '"' + (active === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>'; }
+    // Every tab: a 24px icon box + one label line, so all four line up.
+    function tab(id, label, icon, cls) {
+      return '<button class="tab' + (cls ? ' ' + cls : '') + '" type="button" data-go="' + id + '"' + (active === id ? ' aria-current="page"' : '') + '><span class="ti">' + icon + '</span><span class="tl">' + label + '</span></button>';
+    }
     return '<nav class="tabbar" aria-label="Main">' + tab('home', 'Stash', HOME_SVG) + (CLOUD ? tab('explore', 'Explore', SEARCH_SVG) : '') +
-      '<button class="tab add" type="button" data-go="add" aria-label="Add a link"><span class="plus">+</span></button>' +
+      tab('add', 'Add', '<span class="plus" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2v12M2 8h12"/></svg></span>', 'add') +
       tab('profile', CLOUD ? 'Profile' : 'Account', avatar(user, 'sm')) + '</nav>';
   }
   function bindTabbar() {
