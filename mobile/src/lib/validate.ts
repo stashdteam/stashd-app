@@ -33,6 +33,8 @@ export function friendly(e: unknown) {
   if (/invalid login credentials/i.test(m)) return 'That email and password don\'t match.';
   if (/not confirmed/i.test(m)) return 'Please confirm your email first: tap the link we sent you.';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/username_change_too_soon/.test(m)) return 'You can change your username once every 30 days. ' + (m.split(': ')[1] || '').replace(/^you/, 'You') + '.';
+  if (/username_held/.test(m)) return 'That username is reserved for now. Try another.';
   if (/network|fetch/i.test(m)) return 'No connection. Check your internet and try again.';
   return m || 'Something went wrong. Please try again.';
 }

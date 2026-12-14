@@ -473,6 +473,8 @@
     if (/weak_password|password should/i.test(m + code)) return 'That password is too weak. Use at least 8 characters with letters and a number.';
     if (/rate limit|too many|over_email_send_rate_limit|over_request_rate_limit/i.test(m + code)) return 'Too many tries. Wait a few minutes and try again.';
     if (/provider is not enabled|unsupported provider/i.test(m)) return 'That sign-in option isn\'t switched on yet.';
+    if (/username_change_too_soon/.test(m)) return 'You can change your username once every 30 days. ' + (m.split(': ')[1] || '').replace(/^you/, 'You') + '.';
+    if (/username_held/.test(m)) return 'That username is reserved for now. Try another.';
     if (/fetch|network/i.test(m)) return 'Can\'t reach Stashd. Check your connection.';
     return m || 'Something went wrong. Try again.';
   }
@@ -555,7 +557,7 @@
     var BCOLS = 'id,user_id,name,visibility,link_token,in_budget,budget,save_count,created_at';
     var res = await Promise.all([
       sb.from('boards').select(BCOLS).eq('user_id', au.id).order('created_at'),
-      sb.from('profiles').select('username,name,currency').eq('id', au.id).maybeSingle(),
+      sb.from('profiles').select('*').eq('id', au.id).maybeSingle(),
       sb.from('board_members').select('role,b:boards(' + BCOLS + ')').eq('user_id', au.id)
     ]).catch(function (e) { return [{ error: e }, {}, {}]; });
     var ownIds = (res[0].data || []).map(function (b) { return b.id; });
@@ -567,7 +569,7 @@
       document.getElementById('retry').onclick = function () { startCloud(au, msg); };
       return;
     }
-    if (res[1].data) { user.username = res[1].data.username || ''; if (res[1].data.name) user.name = res[1].data.name; if (res[1].data.currency) user.currency = res[1].data.currency; }
+    if (res[1].data) { user.username = res[1].data.username || ''; user.unChangedAt = res[1].data.username_changed_at || null; if (res[1].data.name) user.name = res[1].data.name; if (res[1].data.currency) user.currency = res[1].data.currency; }
     if (res[1].data && !res[1].data.currency) sb.from('profiles').update({ currency: user.currency }).eq('id', au.id).then(function () {});
     var shared = (res[2].data || []).filter(function (m) { return m.b; }).map(function (m) { return Object.assign({}, m.b, { role: m.role }); });
     if (shared.length) {
@@ -1354,19 +1356,31 @@
     document.getElementById('homeLink').onclick = function (e) { e.preventDefault(); goHome(); };
   }
 
+  // Username rule: one change every 30 days; the old name stays reserved for you for 14 days.
+  function usernameLockedUntil() {
+    if (!user.unChangedAt) return null;
+    var d = new Date(new Date(user.unChangedAt).getTime() + 30 * 864e5);
+    return d > new Date() ? d : null;
+  }
   function openEditProfile() {
+    var lock = usernameLockedUntil();
     var s = sheet('<h2>Edit profile</h2><form id="epForm" novalidate>' +
       '<label class="field"><span>Name</span><input type="text" name="name" maxlength="50" value="' + esc(user.name) + '"></label>' +
-      '<label class="field"><span>Username</span><span class="at"><input type="text" name="username" autocapitalize="off" spellcheck="false" maxlength="20" value="' + esc(user.username || '') + '"></span><small class="ferr" id="unErr"></small><small class="fok" id="unOk"></small></label>' +
+      '<label class="field"><span>Username</span><span class="at"><input type="text" name="username" autocapitalize="off" spellcheck="false" maxlength="20" value="' + esc(user.username || '') + '"' + (lock ? ' disabled' : '') + '></span><small class="ferr" id="unErr"></small><small class="fok" id="unOk"></small>' +
+        '<small class="help">' + (lock ? 'You can change it again on ' + lock.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '.' : 'You can change it once every 30 days.') + '</small></label>' +
       '<p class="err" id="epErr"></p><button class="btn primary block" type="submit">Save</button></form>');
     var input = s.querySelector('[name=username]'), st = bindUsername(input, s.querySelector('#unErr'), s.querySelector('#unOk'));
     s.querySelector('#epForm').onsubmit = async function (e) {
       e.preventDefault();
-      var name = s.querySelector('[name=name]').value.trim().replace(/\s+/g, ' '), u = cleanUsername(input.value);
+      var name = s.querySelector('[name=name]').value.trim().replace(/\s+/g, ' '), u = lock ? user.username : cleanUsername(input.value);
       if (!name) return (s.querySelector('#epErr').textContent = 'Add your name.');
-      if (u !== user.username && !(await st.check())) return input.focus();
-      var r = await sb.from('profiles').update({ name: name, username: u }).eq('id', user.id);
-      if (r.error) return (s.querySelector('#epErr').textContent = /duplicate|unique/i.test(r.error.message) ? '@' + u + ' is taken.' : friendly(r.error));
+      var changing = user.username && u !== user.username;
+      if (changing && !(await st.check())) return input.focus();
+      if (changing && !(await askConfirm('Change to @' + u + '? You can\'t change your username again for 30 days. @' + user.username + ' stays reserved for you for 14 days.', 'Change'))) return;
+      var patch = { name: name }; if (u !== user.username) patch.username = u;
+      var r = await sb.from('profiles').update(patch).eq('id', user.id);
+      if (r.error) return (s.querySelector('#epErr').textContent = /duplicate|unique/i.test(r.error.message) && !/username_held/.test(r.error.message) ? '@' + u + ' is taken.' : friendly(r.error));
+      if (changing) user.unChangedAt = new Date().toISOString();
       user.name = name; user.username = u; api.saveProfile(); closeSheet(); toast('Profile saved'); route();
     };
   }

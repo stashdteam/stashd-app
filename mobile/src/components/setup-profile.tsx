@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
+import { useUsernameCheck } from '@/lib/username';
 import { CURRENCIES, cleanUsername, friendly, suggestUsername, usernameFormat } from '@/lib/validate';
 
 /** "Set up your profile": name, @username and currency, right after the first sign-in. */
@@ -22,28 +23,8 @@ export function SetupProfile() {
   const [edited, setEdited] = useState(false);
   const [currency, setCurrency] = useState(CURRENCIES.includes(startCur) ? startCur : 'USD');
   const [nameErr, setNameErr] = useState('');
-  const [unErr, setUnErr] = useState('');
-  const [unOk, setUnOk] = useState('');
+  const { err: unErr, ok: unOk, setErr: setUnErr } = useUsernameCheck(username);
   const [busy, setBusy] = useState(false);
-  const seq = useRef(0);
-
-  // Check the username as you type (short pause first).
-  useEffect(() => {
-    const u = cleanUsername(username);
-    const my = ++seq.current;
-    setUnOk('');
-    const f = usernameFormat(u);
-    if (!u) return setUnErr('');
-    if (f) return setUnErr(f);
-    setUnErr('');
-    const tm = setTimeout(async () => {
-      const r = await supabase.rpc('username_available', { u });
-      if (my !== seq.current || r.error) return;
-      if (r.data) setUnOk('@' + u + ' is free');
-      else setUnErr('@' + u + ' is taken. Try another.');
-    }, 400);
-    return () => clearTimeout(tm);
-  }, [username]);
 
   async function save() {
     const n = name.trim().replace(/\s+/g, ' ');
@@ -55,7 +36,7 @@ export function SetupProfile() {
     setBusy(true);
     const r = await supabase.from('profiles').upsert({ id: session!.user.id, username: u, name: n, currency });
     setBusy(false);
-    if (r.error) return setUnErr(/duplicate|unique/i.test(r.error.message) ? '@' + u + ' was just taken. Try another.' : friendly(r.error));
+    if (r.error) return setUnErr(/duplicate|unique/i.test(r.error.message) && !/username_held/.test(r.error.message) ? '@' + u + ' was just taken. Try another.' : friendly(r.error));
     await reloadProfile();
   }
 

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { supabase } from './supabase';
 import { defaultCurrency } from './validate';
 
-export type Profile = { id: string; username: string | null; name: string | null; currency: string | null };
+export type Profile = { id: string; username: string | null; name: string | null; currency: string | null; username_changed_at?: string | null };
 type Auth = {
   session: Session | null;
   profile: Profile | null;
@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) return setProfile(null);
-    const r = await supabase.from('profiles').select('id, username, name, currency').eq('id', s.user.id).maybeSingle();
+    const r = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
     setProfile((r.data as Profile | null) ?? { id: s.user.id, username: null, name: null, currency: null });
   }, []);
 

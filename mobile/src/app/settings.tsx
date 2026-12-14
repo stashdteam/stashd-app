@@ -11,7 +11,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { WEBSITE } from '@/lib/config';
 import { supabase } from '@/lib/supabase';
-import { CURRENCIES, friendly } from '@/lib/validate';
+import { fmtDate, nextUsernameChange, useUsernameCheck } from '@/lib/username';
+import { CURRENCIES, cleanUsername, friendly, usernameFormat } from '@/lib/validate';
 
 /** Settings: name, currency, privacy, sign out, delete account. */
 export default function Settings() {
@@ -20,6 +21,9 @@ export default function Settings() {
   const cur = useCurrency();
   const [name, setName] = useState(profile?.name || '');
   const [currency, setCurrency] = useState(cur);
+  const [username, setUsername] = useState(profile?.username || '');
+  const un = useUsernameCheck(username, profile?.username);
+  const lockedUntil = nextUsernameChange(profile?.username_changed_at);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,17 +32,32 @@ export default function Settings() {
   useEffect(() => {
     if (filled.current || !profile) return;
     filled.current = true;
-    setName(profile.name || ''); setCurrency(cur);
+    setName(profile.name || ''); setCurrency(cur); setUsername(profile.username || '');
   }, [profile, cur]);
 
   async function save() {
     const n = name.trim().replace(/\s+/g, ' ');
     if (!n) return setErr('Add your name.');
+    const u = cleanUsername(username);
+    const changing = !!profile?.username && u !== profile.username;
+    if (changing) {
+      const f = usernameFormat(u);
+      if (f || un.err) return setErr(f || un.err);
+      // Rule: one change every 30 days; the old name stays reserved for you for 14 days.
+      const ok = await new Promise<boolean>((res) => Alert.alert(
+        `Change to @${u}?`,
+        `You can't change your username again for 30 days. @${profile!.username} stays reserved for you for 14 days, in case you change your mind.`,
+        [{ text: 'Cancel', style: 'cancel', onPress: () => res(false) }, { text: 'Change', onPress: () => res(true) }],
+      ));
+      if (!ok) return;
+    }
     setBusy(true); setErr(''); setMsg('');
-    const r = await supabase.from('profiles').update({ name: n, currency }).eq('id', session!.user.id);
+    const r = await supabase.from('profiles').update({ name: n, currency, ...(changing ? { username: u } : {}) }).eq('id', session!.user.id);
     if (!r.error) await supabase.auth.updateUser({ data: { currency } });
     setBusy(false);
-    if (r.error) return setErr(friendly(r.error));
+    if (r.error) {
+      return setErr(/duplicate|unique/i.test(r.error.message) && !/username_held/.test(r.error.message) ? `@${u} was just taken. Try another.` : friendly(r.error));
+    }
     await reloadProfile();
     setMsg('Saved');
   }
@@ -67,8 +86,28 @@ export default function Settings() {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
           <Field label="Name" value={name} onChangeText={setName} maxLength={50} autoCapitalize="words" />
-          <Text style={[s.small, { color: t.muted }]}>Username</Text>
-          <Text style={[s.value, { color: t.text }]}>@{profile?.username}</Text>
+          {lockedUntil ? (
+            <>
+              <Text style={[s.small, { color: t.muted }]}>Username</Text>
+              <Text style={[s.value, { color: t.text, marginBottom: 2 }]}>@{profile?.username}</Text>
+              <Text style={[s.help, { color: t.muted, marginTop: 0 }]}>You can change it again on {fmtDate(lockedUntil)}.</Text>
+            </>
+          ) : (
+            <>
+              <Field
+                label="Username"
+                value={username}
+                onChangeText={(v) => setUsername(v.toLowerCase())}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={20}
+                error={un.err}
+              />
+              <Text style={[s.help, { color: un.ok ? t.text : t.muted, marginTop: -10 }]}>
+                {un.ok ? '✓ ' + un.ok : 'You can change it once every 30 days.'}
+              </Text>
+            </>
+          )}
           <Text style={[s.small, { color: t.muted }]}>Your currency</Text>
           <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" />
           <Text style={[s.help, { color: t.muted }]}>Totals and budgets use this. Other currencies are converted at today's rate.</Text>
