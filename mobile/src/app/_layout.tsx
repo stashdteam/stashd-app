@@ -2,8 +2,16 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { useColorScheme } from 'react-native';
 
 import AppTabs from '@/components/app-tabs';
+import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
-import { AuthProvider } from '@/lib/auth';
+import { AuthProvider, useAuth } from '@/lib/auth';
+
+/** Signed in without a username yet? Ask for it before showing the app. */
+function Gate() {
+  const { session, profile } = useAuth();
+  if (session && profile && !profile.username) return <SetupProfile />;
+  return <AppTabs />;
+}
 
 export default function RootLayout() {
   const dark = useColorScheme() === 'dark';
@@ -13,7 +21,7 @@ export default function RootLayout() {
     <ThemeProvider
       value={{ ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.line, primary: c.accent } }}>
       <AuthProvider>
-        <AppTabs />
+        <Gate />
       </AuthProvider>
     </ThemeProvider>
   );

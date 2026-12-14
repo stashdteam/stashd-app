@@ -36,3 +36,20 @@ export function friendly(e: unknown) {
   if (/network|fetch/i.test(m)) return 'No connection. Check your internet and try again.';
   return m || 'Something went wrong. Please try again.';
 }
+
+export const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'KWD', 'QAR'];
+
+export const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
+export const cleanUsername = (v: string) => v.trim().replace(/^@/, '').toLowerCase();
+export const suggestUsername = (name: string) =>
+  cleanUsername(name).normalize('NFKD').replace(/[^a-z0-9]+/g, '').slice(0, 16);
+
+/** Problem with a username's format, or '' if the format is fine. */
+export function usernameFormat(u: string) {
+  if (!u) return 'Pick a username.';
+  if (u.length < 3) return 'At least 3 characters.';
+  if (u.length > 20) return '20 characters at most.';
+  if (!USERNAME_RE.test(u)) return 'Use only lowercase letters, numbers, dots and underscores.';
+  if (/^[._]|[._]$|\.\./.test(u)) return 'Can\'t start or end with a dot or underscore.';
+  return '';
+}
