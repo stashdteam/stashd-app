@@ -11,6 +11,7 @@ export type Item = {
   image_url: string | null; images: string[]; price: number | null; was_price: number | null; currency: string | null;
   home_price: number | null; home_currency: string | null; size: string | null; sizes: string[]; note: string | null;
   sold_out: boolean; bought: boolean; in_budget: boolean; created_at: string; price_changed_at: string | null; prev_price: number | null;
+  last_checked_at?: string | null; check_status?: string | null;
 };
 
 /** My own boards and items, re-read whenever the screen comes back into view. */

@@ -16,6 +16,7 @@ function Gate() {
       <Stack.Screen name="item/[id]" />
       <Stack.Screen name="board-edit" options={{ presentation: 'modal' }} />
       <Stack.Screen name="settings" />
+      <Stack.Screen name="notifications" />
       <Stack.Screen name="expo-sharing" options={{ animation: 'none' }} />
     </Stack>
   );

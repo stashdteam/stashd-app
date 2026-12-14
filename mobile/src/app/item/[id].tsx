@@ -11,7 +11,9 @@ import { Chips } from '@/components/chips';
 import { Button, Field } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useAuth } from '@/lib/auth';
+import { usePageReader } from '@/components/page-reader';
+import { useAuth, useCurrency } from '@/lib/auth';
+import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { money, percentOff, type Board, type Item } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
@@ -29,6 +31,11 @@ export default function ItemScreen() {
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [note2, setNote2] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [history, setHistory] = useState<{ price: number | null; currency: string | null; sold_out: boolean | null; checked_at: string }[]>([]);
+  const mine = useCurrency();
+  const readOnPhone = usePageReader();
 
   useEffect(() => {
     (async () => {
@@ -39,15 +46,47 @@ export default function ItemScreen() {
       if (i.error || !i.data) return setErr('This item couldn\'t be found.');
       setIt(i.data as Item); setSize((i.data as Item).size || ''); setNote((i.data as Item).note || '');
       setBoards((b.data as Board[]) || []);
+      loadHistory();
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, session?.user.id]);
+
+  async function loadHistory() {
+    const h = await supabase.from('price_history').select('price, currency, sold_out, checked_at').eq('item_id', id).order('checked_at', { ascending: false }).limit(20);
+    if (!h.error) setHistory(h.data || []);
+  }
+
+  /** Re-check price and stock: server first; for stores that block servers, read the page on the phone. */
+  async function refresh(): Promise<RefreshResult | null> {
+    if (!it?.url) return null;
+    setChecking(true); setNote2('');
+    let r = await refreshOnServer(it.id);
+    if ('problem' in r || r.status === 'blocked' || r.status === 'no_product') {
+      const local = await applyPhoneRead(it, await readOnPhone(it.url), mine);
+      if (local) r = local;
+    }
+    setChecking(false);
+    if ('problem' in r) { setNote2(r.problem); return null; }
+    setIt((cur) => (cur ? { ...cur, ...r.item } as Item : cur));
+    const m = (n?: number) => money(n, r.item.currency ?? it.currency);
+    setNote2(r.changes.length ? r.changes.map((c) => changeText(c, m)).join(' · ') : STATUS[r.status] || `No change. Still ${money(r.item.price ?? it.price, r.item.currency ?? it.currency)}.`);
+    loadHistory();
+    return r;
+  }
+
+  async function toggleBought() {
+    if (!it) return;
+    // Get the latest price before it counts as spent.
+    if (!it.bought && it.url) await refresh();
+    save({ bought: !it.bought });
+  }
 
   async function save(patch: Partial<Item>) {
     if (!it) return;
-    const before = it;
-    setIt({ ...it, ...patch });
+    const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, it[k as keyof Item]])) as Partial<Item>;
+    setIt((cur) => (cur ? { ...cur, ...patch } : cur));
     const r = await supabase.from('items').update(patch).eq('id', it.id);
-    if (r.error) { setIt(before); setErr(friendly(r.error)); } else setErr('');
+    if (r.error) { setIt((cur) => (cur ? { ...cur, ...undo } : cur)); setErr(friendly(r.error)); } else setErr('');
   }
 
   async function remove() {
@@ -104,6 +143,18 @@ export default function ItemScreen() {
                 {off > 0 ? <Text style={[s.off, { color: t.rose }]}>−{off}%</Text> : null}
               </View>
 
+              <View style={s.checkRow}>
+                <Text style={[s.checked, { color: t.muted }]}>
+                  {it.last_checked_at ? `Checked ${ago(it.last_checked_at)}` : 'Checked automatically about once a day'}
+                </Text>
+                {it.url ? (
+                  <Pressable accessibilityRole="button" onPress={refresh} disabled={checking} style={s.refresh} hitSlop={6}>
+                    <Text style={[s.refreshText, { color: t.accent }]}>{checking ? 'Checking…' : '↻ Refresh price'}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {note2 ? <Text style={[s.note2, { color: t.text }]} accessibilityLiveRegion="polite">{note2}</Text> : null}
+
               <View style={[s.switchRow, { borderColor: t.line }]}>
                 <Text style={[s.label, { color: t.text }]}>Sold out</Text>
                 <Switch value={it.sold_out} onValueChange={(v) => save({ sold_out: v })} trackColor={{ true: t.button }} thumbColor={Platform.OS === 'ios' ? undefined : '#FFFFFF'} />
@@ -138,8 +189,19 @@ export default function ItemScreen() {
               ) : null}
 
               {err ? <Text style={s.err}>{err}</Text> : null}
-              <Button title={it.bought ? 'Move back to To buy' : 'Mark as bought'} onPress={() => save({ bought: !it.bought })} />
+              <Button title={checking ? 'Checking the latest price…' : it.bought ? 'Move back to To buy' : 'Mark as bought'} busy={checking} onPress={toggleBought} />
               {it.url ? <Button title="Open store page" quiet onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
+              {history.length ? (
+                <View style={[s.history, { borderTopColor: t.line }]}>
+                  <Text style={[s.small, { color: t.muted }]}>Price history</Text>
+                  {history.map((h) => (
+                    <View key={h.checked_at} style={s.hRow}>
+                      <Text style={[s.hDate, { color: t.muted }]}>{new Date(h.checked_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</Text>
+                      <Text style={[s.hPrice, { color: t.text }]}>{money(h.price, h.currency)}{h.sold_out ? '  · Sold out' : ''}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               <Pressable accessibilityRole="button" onPress={remove} disabled={busy} style={s.delete}>
                 <Text style={s.deleteText}>Delete item</Text>
               </Pressable>
@@ -161,7 +223,16 @@ const s = StyleSheet.create({
   body: { padding: 18 },
   brand: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 4 },
   title: { fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
-  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 8, marginBottom: 18 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 8, marginBottom: 6 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  checked: { fontSize: 13, flex: 1 },
+  refresh: { minHeight: 44, justifyContent: 'center', paddingLeft: 12 },
+  refreshText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
+  note2: { fontSize: 14, marginBottom: 12 },
+  history: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 24, paddingTop: 14 },
+  hRow: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' },
+  hDate: { fontSize: 14 },
+  hPrice: { fontSize: 14, fontWeight: '600' },
   price: { fontSize: 18, fontWeight: '700' },
   was: { fontSize: 15, textDecorationLine: 'line-through' },
   off: { fontSize: 13, fontWeight: '700' },
