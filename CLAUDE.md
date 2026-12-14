@@ -67,6 +67,12 @@ Done: web prototype, UX flow, brand direction, launch plan workbook, accounts se
 - Keep the white + burgundy editorial theme (`theme.css`), and the "Stashd." logo from `brand/` in the header.
 - When writing code, keep changes small and explain each step briefly.
 
+## The phone app: `mobile/`
+- Expo SDK 58 (latest stable on npm, Dec 2026), Expo Router, TypeScript, React Native 0.88. Created with `create-expo-app` (default template), sample screens removed. `mobile/AGENTS.md` has Expo's own rules (use `npx expo install`, check versioned docs).
+- So far: app name "Stashd", URL scheme `stashd://`, app icon / Android adaptive icon / splash (light + dark) from `brand/`, Stashd colours in `src/constants/theme.ts`, native bottom tabs Stash · Explore · Add · Profile, placeholder screens with the logo header.
+- Not set yet: App ID (bundle identifier / Android package; permanent, founder to choose), Supabase connection, EAS project. Testing plan: TestFlight builds only (founder's choice), which needs the Apple Developer Program enrollment (not started as of 14 Dec 2026).
+- `_config.yml` keeps `mobile/` off GitHub Pages.
+
 ## Files and links
 - stashd-launch-plan.xlsx: Gantt, milestones, social setup, marketing, budget, prompts (budget is kept out of this repo)
 - UX flow: https://claude.ai/artifact/Aiw3qfrvriAXSXYWGgc1me
