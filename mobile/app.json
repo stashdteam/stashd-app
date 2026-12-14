@@ -47,7 +47,8 @@
             "activationRule": {
               "supportsText": true,
               "supportsWebUrlWithMaxCount": 1,
-              "supportsWebPageWithMaxCount": 1
+              "supportsWebPageWithMaxCount": 1,
+              "supportsImageWithMaxCount": 1
             }
           },
           "android": {

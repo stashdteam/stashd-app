@@ -9,7 +9,7 @@ import { findUrl } from '@/lib/reader';
 
 /**
  * The share menu opens stashd://expo-sharing. Take the shared link (or the link inside
- * shared text, as Instagram and TikTok send) and hand it to the Add screen.
+ * shared text, as Instagram, TikTok and store apps send) and hand it to the Add screen.
  */
 export default function IncomingShare() {
   const t = useTheme();
@@ -20,10 +20,12 @@ export default function IncomingShare() {
       const tm = setTimeout(() => router.replace('/'), 1500);
       return () => clearTimeout(tm);
     }
-    const url = sharedPayloads.map((p) => findUrl(p.value || '')).find(Boolean) || '';
+    // Apps share a URL, text with a link inside, or a photo plus a link. Use the text parts only.
+    const parts = sharedPayloads.filter((p) => p.shareType === 'url' || p.shareType === 'text').map((p) => p.value || '');
+    const text = parts.join(' ').trim();
+    const url = findUrl(text);
     clearSharedPayloads();
-    if (url) savePending(url).then(() => router.replace('/add'));
-    else router.replace('/add');
+    savePending({ url, text }).then(() => router.replace('/add'));
   }, [sharedPayloads, clearSharedPayloads]);
 
   return (

@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useColorScheme } from 'react-native';
 
+import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -26,7 +27,9 @@ export default function RootLayout() {
     <ThemeProvider
       value={{ ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.line, primary: c.accent } }}>
       <AuthProvider>
-        <Gate />
+        <PageReaderProvider>
+          <Gate />
+        </PageReaderProvider>
       </AuthProvider>
     </ThemeProvider>
   );

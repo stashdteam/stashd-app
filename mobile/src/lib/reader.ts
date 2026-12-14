@@ -36,10 +36,31 @@ export function currencyFromHost(url: string) {
   return '';
 }
 
-/** First link found in pasted text (Instagram/TikTok "Copy link" often adds words around it). */
+/** Best product link in pasted or shared text. Store apps (Zara, Farfetch, H&M, Selfridges, The RealReal…)
+ * and Instagram/TikTok usually send words plus a link, sometimes without "https://". */
 export function findUrl(text: string) {
-  const m = text.match(/https?:\/\/[^\s<>"']+/i);
-  if (m) return m[0].replace(/[),.]+$/, '');
-  const t = text.trim();
-  return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) ? 'https://' + t : '';
+  const links = (text.match(/https?:\/\/[^\s<>"'\u201c\u201d]+/gi) || []).map((u) => u.replace(/[),.;!?\]]+$/, ''));
+  if (!links.length) {
+    const bare = text.match(/(?:^|\s)((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/[^\s<>"']*)/i);
+    if (bare) links.push('https://' + bare[1].replace(/[),.;!?\]]+$/, ''));
+  }
+  // Prefer a store page over a social/short link when the text has several.
+  const social = /(^|\.)(instagram\.com|tiktok\.com|facebook\.com|fb\.me|t\.co|bit\.ly)$/i;
+  const host = (u: string) => { try { return new URL(u).hostname; } catch { return ''; } };
+  return links.find((u) => host(u) && !social.test(host(u))) || links.find((u) => host(u)) || '';
+}
+
+/** A product name from shared text, e.g. "Check out Wool Coat on FARFETCH https://…" → "Wool Coat". */
+export function titleFromText(text: string, url: string) {
+  let t = text.replace(url, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/(?:^|\s)(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(check (this |it )?out|look at this|i (just )?found this|found this|shop( now)?|i (like|love) this)\b[\s:!,.-]*/i, '')
+    .replace(/^(on|at|from)\s+[\w &'.-]{1,30}:\s*/i, '')
+    .replace(/^[A-Z][\w &'.]{1,24}\s*[-–:|]\s+/, '')
+    .replace(/\s+(on|at|from|via)\s+[A-Z][\w &'.-]{1,30}\s*[!.]*$/i, '')
+    .replace(/^["'“”‘’]+|["'“”‘’!.,:;\s]+$/g, '')
+    .trim();
+  return t.length >= 3 && t.length <= 120 ? t : '';
 }

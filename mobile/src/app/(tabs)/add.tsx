@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chips } from '@/components/chips';
+import { usePageReader } from '@/components/page-reader';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Field } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
@@ -12,7 +13,7 @@ import { useAuth, useCurrency } from '@/lib/auth';
 import { money, type Board } from '@/lib/data';
 import { takePending } from '@/lib/pending';
 import { convert } from '@/lib/rates';
-import { currencyFromHost, findUrl, readLink, type ReadResult } from '@/lib/reader';
+import { currencyFromHost, findUrl, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
 
@@ -47,9 +48,15 @@ function AddForm({ uid }: { uid: string }) {
   const [err, setErr] = useState('');
 
   // A link shared from another app (share menu) is read straight away.
-  const readRef = useRef<(u?: string) => void>(() => {});
+  const readRef = useRef<(u?: string, shared?: string) => void>(() => {});
+  const readOnPhone = usePageReader();
   useFocusEffect(useCallback(() => {
-    takePending().then((u) => { if (u) { setP(null); setText(u); readRef.current(u); } });
+    takePending().then((x) => {
+      if (!x) return;
+      setP(null); setText(x.url || x.text);
+      if (x.url) readRef.current(x.url, x.text);
+      else setErr('We couldn\'t find a link in what you shared. Copy the product link and paste it here.');
+    });
     supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', uid).order('created_at')
       .then((r) => { if (r.data) setBoards(r.data as Board[]); });
   }, [uid]));
@@ -60,18 +67,29 @@ function AddForm({ uid }: { uid: string }) {
     setText(''); setUrl(''); setP(null); setTitle(''); setPrice(''); setErr(''); setNewBoard('');
   }
 
-  async function read(given?: string) {
+  async function read(given?: string, shared = '') {
     setErr('');
     const u = findUrl(given ?? text);
     if (!u) return setErr('That doesn\'t look like a link. Copy the product link and paste it here.');
     setUrl(u); setBusy('read');
-    const r = await readLink(u);
+    // 1) Stashd's server reader. 2) If it's blocked or finds no price, read the page on the phone
+    //    (works for stores that block servers, like Zara or Selfridges).
+    let r = await readLink(u);
+    if (!r.ok || r.price == null) {
+      const local = await readOnPhone(u);
+      if (local.ok) {
+        const kept = Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+        r = r.ok ? { ...local, ...kept, price: local.price ?? r.price, was_price: local.was_price ?? r.was_price, currency: local.price != null ? local.currency || r.currency : r.currency } : local;
+      }
+    }
     setBusy('');
     const cur = r.currency || currencyFromHost(u) || mine;
-    setP(r); setTitle(r.title || ''); setPrice(r.price != null ? String(r.price) : ''); setCurrency(cur);
-    if (!r.ok) setErr(r.error === 'blocked'
-      ? 'This store blocks link reading. Add the name and price yourself.'
-      : 'Couldn\'t read this page. Add the name and price yourself.');
+    setP(r);
+    setTitle(r.title || titleFromText(shared || text, u));
+    setPrice(r.price != null ? String(r.price) : '');
+    setCurrency(cur);
+    if (!r.ok) setErr('Couldn\'t read this page. Add the name and price yourself.');
+    else if (r.price == null) setErr('No price found on this page. Add it yourself.');
   }
 
   async function save() {
