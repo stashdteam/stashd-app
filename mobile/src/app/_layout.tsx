@@ -13,6 +13,7 @@ function Gate() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="item/[id]" />
+      <Stack.Screen name="expo-sharing" options={{ animation: 'none' }} />
     </Stack>
   );
 }

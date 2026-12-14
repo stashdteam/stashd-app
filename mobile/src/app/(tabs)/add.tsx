@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chips } from '@/components/chips';
@@ -10,6 +10,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { money, type Board } from '@/lib/data';
+import { takePending } from '@/lib/pending';
 import { convert } from '@/lib/rates';
 import { currencyFromHost, findUrl, readLink, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
@@ -22,7 +23,7 @@ export default function AddScreen() {
   if (!session) {
     return (
       <Screen title="Add">
-        <Empty title="Stash a link" text="Sign in first, then paste any product link here." />
+        <Empty title="Stash a link" text="Sign in first, then paste any product link here. A link you shared is kept for you." />
         <View style={{ marginTop: 24 }}><Button title="Sign in" onPress={() => router.navigate('/profile')} /></View>
       </Screen>
     );
@@ -45,18 +46,23 @@ function AddForm({ uid }: { uid: string }) {
   const [busy, setBusy] = useState<'' | 'read' | 'save'>('');
   const [err, setErr] = useState('');
 
+  // A link shared from another app (share menu) is read straight away.
+  const readRef = useRef<(u?: string) => void>(() => {});
   useFocusEffect(useCallback(() => {
+    takePending().then((u) => { if (u) { setP(null); setText(u); readRef.current(u); } });
     supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', uid).order('created_at')
       .then((r) => { if (r.data) setBoards(r.data as Board[]); });
   }, [uid]));
+
+  useEffect(() => { readRef.current = read; });
 
   function reset() {
     setText(''); setUrl(''); setP(null); setTitle(''); setPrice(''); setErr(''); setNewBoard('');
   }
 
-  async function read() {
+  async function read(given?: string) {
     setErr('');
-    const u = findUrl(text);
+    const u = findUrl(given ?? text);
     if (!u) return setErr('That doesn\'t look like a link. Copy the product link and paste it here.');
     setUrl(u); setBusy('read');
     const r = await readLink(u);
@@ -107,7 +113,7 @@ function AddForm({ uid }: { uid: string }) {
           {!p ? (
             <>
               <Text style={[s.p, { color: t.muted }]}>
-                Copy the link of a product (from Instagram, TikTok or any store) and paste it here.
+                Paste a product link here, or tap Share in Instagram, TikTok, Safari or any store app and pick Stashd.
               </Text>
               <Field
                 label="Product link"
@@ -118,10 +124,10 @@ function AddForm({ uid }: { uid: string }) {
                 autoCorrect={false}
                 keyboardType="url"
                 returnKeyType="go"
-                onSubmitEditing={read}
+                onSubmitEditing={() => read()}
               />
               {err ? <Text style={s.err}>{err}</Text> : null}
-              <Button title={busy === 'read' ? 'Reading…' : 'Read link'} busy={busy === 'read'} onPress={read} />
+              <Button title={busy === 'read' ? 'Reading…' : 'Read link'} busy={busy === 'read'} onPress={() => read()} />
             </>
           ) : (
             <>
