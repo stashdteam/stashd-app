@@ -3,6 +3,7 @@ import { useColorScheme } from 'react-native';
 
 import AppTabs from '@/components/app-tabs';
 import { Colors } from '@/constants/theme';
+import { AuthProvider } from '@/lib/auth';
 
 export default function RootLayout() {
   const dark = useColorScheme() === 'dark';
@@ -11,7 +12,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider
       value={{ ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.line, primary: c.accent } }}>
-      <AppTabs />
+      <AuthProvider>
+        <AppTabs />
+      </AuthProvider>
     </ThemeProvider>
   );
 }

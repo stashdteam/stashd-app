@@ -71,7 +71,8 @@ Done: web prototype, UX flow, brand direction, launch plan workbook, accounts se
 - Expo SDK 58 (latest stable on npm, Dec 2026), Expo Router, TypeScript, React Native 0.88. Created with `create-expo-app` (default template), sample screens removed. `mobile/AGENTS.md` has Expo's own rules (use `npx expo install`, check versioned docs).
 - So far: app name "Stashd", URL scheme `stashd://`, app icon / Android adaptive icon / splash (light + dark) from `brand/`, Stashd colours in `src/constants/theme.ts`, native bottom tabs Stash · Explore · Add · Profile, placeholder screens with the logo header.
 - App ID (chosen 14 Dec 2026, permanent): `app.stashd` for both the iOS bundle identifier and the Android package (`mobile/app.json`).
-- Not set yet: Supabase connection, EAS project. Testing plan: TestFlight builds only (founder's choice), which needs the Apple Developer Program enrollment (not started as of 14 Dec 2026).
+- Sign-in (14 Dec 2026): same Supabase project as the website (`src/lib/config.ts`, `src/lib/supabase.ts` with AsyncStorage, `src/lib/auth.tsx` `useAuth()`). Profile tab shows Create account / Sign in (same password rules as the web, `src/lib/validate.ts`), "Check your inbox", Forgot password, Sign out. Email links open the website.
+- Not set yet: "Set up your profile" step, boards/items, EAS project. Testing plan: TestFlight builds only (founder's choice), which needs the Apple Developer Program enrollment (not started as of 14 Dec 2026).
 - `_config.yml` keeps `mobile/` off GitHub Pages.
 
 ## Files and links
