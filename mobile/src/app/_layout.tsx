@@ -1,7 +1,6 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useColorScheme } from 'react-native';
 
-import AppTabs from '@/components/app-tabs';
 import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -10,7 +9,12 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 function Gate() {
   const { session, profile } = useAuth();
   if (session && profile && !profile.username) return <SetupProfile />;
-  return <AppTabs />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="item/[id]" />
+    </Stack>
+  );
 }
 
 export default function RootLayout() {

@@ -72,7 +72,12 @@ Done: web prototype, UX flow, brand direction, launch plan workbook, accounts se
 - So far: app name "Stashd", URL scheme `stashd://`, app icon / Android adaptive icon / splash (light + dark) from `brand/`, Stashd colours in `src/constants/theme.ts`, native bottom tabs Stash · Explore · Add · Profile, placeholder screens with the logo header.
 - App ID (chosen 14 Dec 2026, permanent): `app.stashd` for both the iOS bundle identifier and the Android package (`mobile/app.json`).
 - Sign-in (14 Dec 2026): same Supabase project as the website (`src/lib/config.ts`, `src/lib/supabase.ts` with AsyncStorage, `src/lib/auth.tsx` `useAuth()`). Profile tab shows Create account / Sign in (same password rules as the web, `src/lib/validate.ts`), "Check your inbox", Forgot password, Sign out. Email links open the website.
-- Not set yet: "Set up your profile" step, boards/items, EAS project. Testing plan: TestFlight builds only (founder's choice), which needs the Apple Developer Program enrollment (not started as of 14 Dec 2026).
+- Set up your profile (`src/components/setup-profile.tsx`): shown instead of the app when signed in without a username (name, @username with live `username_available` check, currency chips).
+- Routes: `src/app/(tabs)/` = index (Stash), explore, add, profile; `src/app/item/[id].tsx` item screen (root Stack).
+- Stash: board chips, To buy / Bought tabs with counts, "Left to spend" row or budget card (board with budget), 2-column 3:4 grid (`item-card.tsx`: Sold out / −% tags, ↓ Price dropped 14 days), pull to refresh (`src/lib/data.ts` `useStash`, `useHomeAmount`).
+- Item screen: photo gallery with dots, price / old price / % off, Sold out switch, size chips or field, note, board chips (move), Mark as bought / Move back, Open store page, Delete.
+- Add: paste link (finds the URL inside pasted text) → `clever-worker` reader (`src/lib/reader.ts`) → preview, edit name/price/currency, pick or create a board → Stash it. Converts to my currency at save time (`src/lib/rates.ts`, same sources as web; attribution link on Profile).
+- Not built yet: Explore, public profiles/following, sharing boards, editing boards/budgets, share-menu import, refresh price, notifications, settings. Not set up yet: EAS project. Testing plan: TestFlight builds only (founder's choice), which needs the Apple Developer Program enrollment (not started as of 14 Dec 2026).
 - `_config.yml` keeps `mobile/` off GitHub Pages.
 
 ## Files and links
