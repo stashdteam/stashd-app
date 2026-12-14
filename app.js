@@ -6,7 +6,7 @@
 
   var BREVO_FORM = 'https://ce2511d3.sibforms.com/serve/MUIFAGWBoXMZ0PhFB65Hri17rnly6SI4WLFuhUGEddRvKbr7EYvpj55CW81ejWZb82cq64RB2h6aXwq9DImojPK7ewUeJs9eRsTXxQFsSMsCkY9TR9tGpE_W5o4W6P09a2Po62M8uuD5vTj1S_Zg0Dg79Rh1i6huAwZ_bBedav0tHyg2vVTurIBhL6q2mFO6RiITi5x-_zIP2sbD4g==';
   // logo: colour version for light mode, light version for dark mode (CSS shows one)
-  var LOGO = '<img class="lg lt" src="brand/stashd-logo.svg?v=1" alt="Stashd"><img class="lg dk" src="brand/stashd-logo-white.svg?v=1" alt="Stashd">';
+  var LOGO = '<img class="lg lt" src="brand/stashd-logo.svg?v=2" alt="Stashd"><img class="lg dk" src="brand/stashd-logo-white.svg?v=2" alt="Stashd">';
   var SAMPLE_URL = 'https://www.nesaaonline.com/products/embroidered-gabardine-pants-in-beige';
   var CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'KWD', 'QAR'];
   var KEY = { users: 'stashd:users', session: 'stashd:session', pending: 'stashd:pending', data: function (id) { return 'stashd:data:' + id; } };

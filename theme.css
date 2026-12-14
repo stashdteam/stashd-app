@@ -273,8 +273,9 @@ textarea:focus-visible{outline:none!important;border-color:var(--accent)}
 
 /* logo image (brand/): replaces the text wordmark */
 .wm{line-height:0}
-.wm .lg{display:block;height:1.9rem;width:auto}
+.wm .lg{display:block;height:1.55rem;width:auto}
 .wm .dk{display:none}
 @media (prefers-color-scheme:dark){.wm .lt{display:none}.wm .dk{display:block}}
-.wm.small .lg{height:1.45rem}
-.auth .wm .lg{height:3.1rem;margin:0 auto}
+.wm.small{display:inline-flex;align-items:center;min-height:44px}
+.wm.small .lg{height:1.3rem}
+.auth .wm .lg{height:2.5rem;margin:0 auto}
