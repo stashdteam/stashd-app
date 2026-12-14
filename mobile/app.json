@@ -8,9 +8,11 @@
     "scheme": "stashd",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "app.stashd",
       "supportsTablet": false
     },
     "android": {
+      "package": "app.stashd",
       "adaptiveIcon": {
         "backgroundColor": "#651043",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
