@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // backup currency-api. Cached on the phone for 12 hours. Same sources as the website.
 const mem: Record<string, { t: number; r: Record<string, number> }> = {};
 
-async function getRates(base: string) {
+export async function getRates(base: string) {
   base = base.toUpperCase();
   const key = 'stashd:fx:' + base;
   let c = mem[base];

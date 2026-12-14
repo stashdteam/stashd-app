@@ -1,17 +1,19 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { BudgetCard } from '@/components/budget';
 import { Chips } from '@/components/chips';
 import { ItemCard } from '@/components/item-card';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Tabs2 } from '@/components/ui';
+import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { money, useHomeAmount, useStash } from '@/lib/data';
 
 type Tab = 'tobuy' | 'bought';
+const NEW_BOARD = '__new__';
 
 export default function StashScreen() {
   const { session, loading: authLoading } = useAuth();
@@ -39,6 +41,8 @@ function MyStash() {
   const [refreshing, setRefreshing] = useState(false);
 
   const current = boards.find((b) => b.id === board);
+  // The selected board was deleted: go back to All.
+  useEffect(() => { if (!loading && board !== 'all' && !current) setBoard('all'); }, [loading, board, current]);
   const inBoard = useMemo(() => (board === 'all' ? items : items.filter((i) => i.board_id === board)), [items, board]);
   const toBuy = inBoard.filter((i) => !i.bought);
   const bought = inBoard.filter((i) => i.bought);
@@ -58,10 +62,20 @@ function MyStash() {
         <Chips
           label="Boards"
           value={board}
-          onChange={setBoard}
-          items={[{ id: 'all', label: 'All' }, ...boards.map((b) => ({ id: b.id, label: b.name }))]}
+          onChange={(v) => (v === NEW_BOARD ? router.push('/board-edit') : setBoard(v))}
+          items={[{ id: 'all', label: 'All' }, ...boards.map((b) => ({ id: b.id, label: b.name })), { id: NEW_BOARD, label: '+ Board', dashed: true }]}
         />
       </View>
+      {current ? (
+        <View style={s.boardHead}>
+          <Text numberOfLines={1} style={[s.boardName, { color: t.text }]}>
+            {current.name}{current.visibility !== 'public' ? '  🔒' : ''}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/board-edit', params: { id: current.id } })} style={s.editBtn} hitSlop={6}>
+            <Text style={[s.editText, { color: t.accent }]}>Edit</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {showBudget ? <BudgetCard budget={Number(current!.budget)} spent={spent} planned={planned} cur={cur} /> : null}
       <Tabs2<Tab>
         value={tab}
@@ -112,6 +126,10 @@ const s = StyleSheet.create({
   head: { paddingHorizontal: 18 },
   chips: { paddingTop: 12, paddingBottom: 6 },
   row: { gap: 2 },
+  boardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 },
+  boardName: { fontFamily: Fonts.serif, fontSize: 26, flex: 1 },
+  editBtn: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  editText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
   total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 12, marginTop: -8, marginBottom: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   totalLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
   totalValue: { fontSize: 17, fontWeight: '700' },

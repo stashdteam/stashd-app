@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useAuth, useCurrency } from './auth';
+import { getRates } from './rates';
 import { supabase } from './supabase';
 
 export type Board = { id: string; name: string; in_budget: boolean; budget: number | null; visibility: string };
@@ -40,12 +41,16 @@ export function useStash() {
 /** An item's price in my currency, or null if it can't be converted yet. */
 export function useHomeAmount() {
   const mine = useCurrency();
+  const [rates, setRates] = useState<Record<string, number> | null>(null);
+  // Today's rates for prices saved in another currency (e.g. after you change your currency).
+  useEffect(() => { let on = true; getRates(mine).then((r) => on && setRates(r)); return () => { on = false; }; }, [mine]);
   return useCallback((it: Item) => {
     if (it.price == null) return null;
     if (!it.currency || it.currency === mine) return Number(it.price);
     if (it.home_currency === mine && it.home_price != null) return Number(it.home_price);
-    return null;
-  }, [mine]);
+    const r = rates?.[it.currency];
+    return r ? Math.round((Number(it.price) / r) * 100) / 100 : null;
+  }, [mine, rates]);
 }
 
 export function money(n: number | null | undefined, cur?: string | null, whole = false) {
