@@ -5,6 +5,8 @@
   'use strict';
 
   var BREVO_FORM = 'https://ce2511d3.sibforms.com/serve/MUIFAGWBoXMZ0PhFB65Hri17rnly6SI4WLFuhUGEddRvKbr7EYvpj55CW81ejWZb82cq64RB2h6aXwq9DImojPK7ewUeJs9eRsTXxQFsSMsCkY9TR9tGpE_W5o4W6P09a2Po62M8uuD5vTj1S_Zg0Dg79Rh1i6huAwZ_bBedav0tHyg2vVTurIBhL6q2mFO6RiITi5x-_zIP2sbD4g==';
+  // logo: colour version for light mode, light version for dark mode (CSS shows one)
+  var LOGO = '<img class="lg lt" src="brand/stashd-logo.svg?v=1" alt="Stashd"><img class="lg dk" src="brand/stashd-logo-white.svg?v=1" alt="Stashd">';
   var SAMPLE_URL = 'https://www.nesaaonline.com/products/embroidered-gabardine-pants-in-beige';
   var CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'KWD', 'QAR'];
   var KEY = { users: 'stashd:users', session: 'stashd:session', pending: 'stashd:pending', data: function (id) { return 'stashd:data:' + id; } };
@@ -314,7 +316,7 @@
     document.title = 'Stashd · ' + (up ? 'Create account' : 'Sign in');
     app.innerHTML =
       '<main class="auth">' +
-        '<h1 class="wm">Stash<span>d</span></h1>' +
+        '<h1 class="wm">' + LOGO + '</h1>' +
         '<p class="tagline">Like it. Stash it. Buy it.</p>' +
         (note ? '<p class="notice">' + esc(note) + '</p>' : hasPending() ? '<p class="notice">Sign in to stash the link you just shared.</p>' : '') +
         '<div class="seg" role="tablist">' +
@@ -433,7 +435,7 @@
 
   function renderInbox(email, kind) {
     var reset = kind === 'reset';
-    app.innerHTML = '<main class="auth"><h1 class="wm">Stash<span>d</span></h1>' +
+    app.innerHTML = '<main class="auth"><h1 class="wm">' + LOGO + '</h1>' +
       '<h2 class="inbox-h">Check your inbox</h2>' +
       '<p>We sent a link to <b>' + esc(email) + '</b>. Tap it to ' + (reset ? 'set a new password' : 'confirm your email and start stashing') + '.</p>' +
       '<p class="muted" style="margin-top:.6rem">Can\'t find it? Look in Spam or Junk. It can take a minute.</p>' +
@@ -1345,7 +1347,7 @@
 
   function topbar(title) {
     return '<header class="top sub"><button class="icon back" type="button" id="backBtn" aria-label="Back">‹</button>' +
-      '<a class="wm small" href="./" id="homeLink">Stash<span>d</span></a>' + (title || '<span style="width:2.75rem"></span>') + '</header>';
+      '<a class="wm small" href="./" id="homeLink">' + LOGO + '</a>' + (title || '<span style="width:2.75rem"></span>') + '</header>';
   }
   function bindTopbar() {
     document.getElementById('backBtn').onclick = function () { if (navDepth > 0) history.back(); else goHome(); };
@@ -1555,7 +1557,7 @@
 
     app.innerHTML =
       '<div class="home has-tabs">' +
-        '<header class="top"><h1 class="wm">Stash<span>d</span></h1>' + (CLOUD ? bellHtml() : '') + '</header>' +
+        '<header class="top"><h1 class="wm">' + LOGO + '</h1>' + (CLOUD ? bellHtml() : '') + '</header>' +
         '<nav class="chips" aria-label="Boards">' +
           '<button class="chip" type="button" data-board="all" aria-pressed="' + (ui.board === 'all') + '">All</button>' +
           db.boards.map(function (b) { return '<button class="chip" type="button" data-board="' + esc(b.id) + '" aria-pressed="' + (ui.board === b.id) + '">' + (CLOUD && b.visibility !== 'public' ? LOCK + ' ' : '') + esc(b.name) + '</button>'; }).join('') +

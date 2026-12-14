@@ -270,3 +270,11 @@ label.field>span,.field .lab,.sheet h3,.sum .muted,.blegend,.budget .brow span,.
 input[type=text]:focus-visible,input[type=email]:focus-visible,input[type=password]:focus-visible,input[type=url]:focus-visible,
 input[type=number]:focus-visible,input[type=search]:focus-visible,select:focus-visible{outline:none!important;border-bottom-color:var(--accent);box-shadow:inset 0 -1px 0 var(--accent)}
 textarea:focus-visible{outline:none!important;border-color:var(--accent)}
+
+/* logo image (brand/): replaces the text wordmark */
+.wm{line-height:0}
+.wm .lg{display:block;height:1.9rem;width:auto}
+.wm .dk{display:none}
+@media (prefers-color-scheme:dark){.wm .lt{display:none}.wm .dk{display:block}}
+.wm.small .lg{height:1.45rem}
+.auth .wm .lg{height:3.1rem;margin:0 auto}
