@@ -3,13 +3,15 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BoardPicker } from '@/components/board-picker';
 import { Chips } from '@/components/chips';
-import { usePageReader } from '@/components/page-reader';
+import { usePageReader, usePageReaderCancel } from '@/components/page-reader';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Field } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
+import { boardFor, defaultBoard, FIRST_BOARD_NAME, lastBoard, NEW_BOARD, rememberBoard } from '@/lib/boards';
 import { money, type Board } from '@/lib/data';
 import { takePending } from '@/lib/pending';
 import { convert } from '@/lib/rates';
@@ -17,7 +19,17 @@ import { currencyFromHost, findUrl, readLink, titleFromText, type ReadResult } f
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
 
-const NEW = '__new__';
+const has = (r: ReadResult | null) => !!r && r.ok && r.price != null;
+const wait = (ms: number) => new Promise<null>((res) => setTimeout(() => res(null), ms));
+
+/** Server result when it has a price; otherwise the phone's read, keeping the server's extra details. */
+function merge(srv: ReadResult | null, loc: ReadResult | null): ReadResult {
+  if (has(srv)) return srv!;
+  if (!loc?.ok) return srv || loc || { ok: false, error: 'error' };
+  if (!srv?.ok) return loc;
+  const kept = Object.fromEntries(Object.entries(srv).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+  return { ...loc, ...kept, price: loc.price ?? srv.price, was_price: loc.was_price ?? srv.was_price, currency: loc.price != null ? loc.currency || srv.currency : srv.currency };
+}
 
 export default function AddScreen() {
   const { session } = useAuth();
@@ -43,13 +55,15 @@ function AddForm({ uid }: { uid: string }) {
   const [currency, setCurrency] = useState(mine);
   const [boards, setBoards] = useState<Board[]>([]);
   const [board, setBoard] = useState('');
-  const [newBoard, setNewBoard] = useState('');
+  const [newBoard, setNewBoard] = useState(FIRST_BOARD_NAME);
+  const [approx, setApprox] = useState<number | null>(null);
   const [busy, setBusy] = useState<'' | 'read' | 'save'>('');
   const [err, setErr] = useState('');
 
   // A link shared from another app (share menu) is read straight away.
   const readRef = useRef<(u?: string, shared?: string) => void>(() => {});
   const readOnPhone = usePageReader();
+  const cancelPhone = usePageReaderCancel();
   useFocusEffect(useCallback(() => {
     takePending().then((x) => {
       if (!x) return;
@@ -59,19 +73,31 @@ function AddForm({ uid }: { uid: string }) {
     });
     // My boards, then boards friends shared with me where I "Can add".
     Promise.all([
+      lastBoard(),
       supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', uid).order('created_at'),
       supabase.from('board_members').select('b:boards(id, name, in_budget, budget, visibility)').eq('user_id', uid).eq('role', 'editor'),
-    ]).then(([r, m]) => {
+    ]).then(([last, r, m]) => {
       const shared = ((m.data || []) as unknown as { b: Board | null }[]).map((x) => x.b).filter((b): b is Board => !!b)
-        .map((b) => ({ ...b, name: '👥 ' + b.name }));
-      setBoards([...((r.data as Board[]) || []), ...shared]);
+        .map((b) => ({ ...b, name: b.name + ' · shared', shared: true }));
+      const all = [...((r.data as Board[]) || []), ...shared];
+      setBoards(all);
+      setBoard((cur) => (cur && (cur === NEW_BOARD || all.some((b) => b.id === cur)) ? cur : defaultBoard(all.map((b) => b.id), last)));
     });
   }, [uid]));
 
   useEffect(() => { readRef.current = read; });
 
+  // "≈ EGP 1,234" when the store's price is in another currency.
+  useEffect(() => {
+    const n = Number(price.replace(/[^\d.]/g, ''));
+    if (!price.trim() || Number.isNaN(n) || currency === mine) { setApprox(null); return; }
+    let on = true;
+    convert(n, currency, mine).then((v) => on && setApprox(v));
+    return () => { on = false; };
+  }, [price, currency, mine]);
+
   function reset() {
-    setText(''); setUrl(''); setP(null); setTitle(''); setPrice(''); setErr(''); setNewBoard('');
+    setText(''); setUrl(''); setP(null); setTitle(''); setPrice(''); setErr(''); setNewBoard(FIRST_BOARD_NAME);
   }
 
   async function read(given?: string, shared = '') {
@@ -79,16 +105,21 @@ function AddForm({ uid }: { uid: string }) {
     const u = findUrl(given ?? text);
     if (!u) return setErr('That doesn\'t look like a link. Copy the product link and paste it here.');
     setUrl(u); setBusy('read');
-    // 1) Stashd's server reader. 2) If it's blocked or finds no price, read the page on the phone
-    //    (works for stores that block servers, like Zara or Selfridges).
-    let r = await readLink(u);
-    if (!r.ok || r.price == null) {
-      const local = await readOnPhone(u);
-      if (local.ok) {
-        const kept = Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
-        r = r.ok ? { ...local, ...kept, price: local.price ?? r.price, was_price: local.was_price ?? r.was_price, currency: local.price != null ? local.currency || r.currency : r.currency } : local;
-      }
+    // Stashd's server reader and the on-phone reader (for stores that block servers, like Zara
+    // or Selfridges) start together; the first one with a price wins, so nobody waits twice.
+    const server = readLink(u);
+    const phone = readOnPhone(u);
+    let srv: ReadResult | null = null;
+    let loc: ReadResult | null = null;
+    const first = await Promise.race([server.then((x) => { srv = x; return 's'; }), phone.then((x) => { loc = x; return 'p'; })]);
+    if (first === 's') {
+      if (has(srv)) cancelPhone(); else loc = await phone;
+    } else if (has(loc)) {
+      srv = await Promise.race([server, wait(1500)]); // a moment for the server's extra photos and sizes
+    } else {
+      srv = await server;
     }
+    const r = merge(srv, loc);
     setBusy('');
     const cur = r.currency || currencyFromHost(u) || mine;
     setP(r);
@@ -105,14 +136,7 @@ function AddForm({ uid }: { uid: string }) {
     if (price.trim() && (n == null || Number.isNaN(n))) return setErr('Price should be a number.');
     setBusy('save');
     try {
-      let boardId: string | null = board && board !== NEW ? board : null;
-      if (board === NEW) {
-        const name = newBoard.trim();
-        if (!name) { setBusy(''); return setErr('Name your new board.'); }
-        const b = await supabase.from('boards').insert({ name, user_id: uid }).select('id').single();
-        if (b.error) throw b.error;
-        boardId = b.data.id;
-      }
+      const boardId = await boardFor(uid, board, newBoard);
       const home = n != null && currency !== mine ? await convert(n, currency, mine) : null;
       const r = await supabase.from('items').insert({
         user_id: uid, board_id: boardId, url, title: title.trim() || null, brand: p?.brand || null,
@@ -122,6 +146,7 @@ function AddForm({ uid }: { uid: string }) {
         sold_out: !!p?.sold_out, sizes: p?.sizes || [],
       }).select('id').single();
       if (r.error) throw r.error;
+      rememberBoard(boardId);
       reset();
       router.navigate('/');
     } catch (e) {
@@ -164,6 +189,7 @@ function AddForm({ uid }: { uid: string }) {
                   {p.brand ? <Text style={[s.brand, { color: t.muted }]}>{p.brand}</Text> : null}
                   <Text numberOfLines={3} style={[s.title, { color: t.text }]}>{title || 'New item'}</Text>
                   {price ? <Text style={[s.price, { color: t.text }]}>{money(Number(price), currency)}</Text> : null}
+                  {approx != null ? <Text style={[s.approx, { color: t.muted }]}>≈ {money(approx, mine, true)}</Text> : null}
                   {p.sold_out ? <Text style={[s.brand, { color: t.rose }]}>Sold out</Text> : null}
                 </View>
               </View>
@@ -176,13 +202,14 @@ function AddForm({ uid }: { uid: string }) {
                 value={currency}
                 onChange={setCurrency}
               />
-              <Text style={[s.small, { color: t.muted, marginTop: 16 }]}>Board</Text>
-              <Chips
-                items={[{ id: '', label: 'No board' }, ...boards.map((b) => ({ id: b.id, label: b.name })), { id: NEW, label: '+ New board', dashed: true }]}
+              <View style={{ height: 16 }} />
+              <BoardPicker
+                boards={boards.map((b) => ({ id: b.id, label: b.name, dashed: (b as Board & { shared?: boolean }).shared }))}
                 value={board}
                 onChange={setBoard}
+                newName={newBoard}
+                onNewName={setNewBoard}
               />
-              {board === NEW ? <View style={{ marginTop: 12 }}><Field label="New board name" value={newBoard} onChangeText={setNewBoard} maxLength={60} /></View> : null}
               <View style={{ height: 16 }} />
               <Button title="Stash it" busy={busy === 'save'} onPress={save} />
               <Button title="Cancel" quiet onPress={reset} />
@@ -204,5 +231,6 @@ const s = StyleSheet.create({
   brand: { fontSize: 10, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
   title: { fontFamily: Fonts.serif, fontSize: 18, lineHeight: 23 },
   price: { fontSize: 15, fontWeight: '700' },
+  approx: { fontSize: 13 },
   small: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 4 },
 });

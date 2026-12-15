@@ -20,7 +20,7 @@ type Data = {
   boards: PubBoard[]; shared: PubBoard[]; saved: PubBoard[]; covers: Record<string, Cover>;
 };
 
-/** A person's profile. Your own shows every board (with 🔒), boards shared with you and saved boards. */
+/** A person's profile. Your own shows every board (secret ones marked), boards shared with you and saved boards. */
 export function ProfileView({ username }: { username: string }) {
   const t = useTheme();
   const { session } = useAuth();
@@ -111,12 +111,12 @@ export function ProfileView({ username }: { username: string }) {
       </View>
 
       <Sec>{me ? 'Your boards' : 'Boards'}</Sec>
-      {d.boards.length ? tiles(d.boards, me ? openMine : openOther, (b) => (me && b.visibility !== 'public' ? '🔒 Secret' : ''))
+      {d.boards.length ? tiles(d.boards, me ? openMine : openOther, (b) => (me && b.visibility !== 'public' ? 'Secret' : ''))
         : <Text style={[s.none, { color: t.muted }]}>{me ? 'No boards yet.' : 'No public boards yet.'}</Text>}
       {me ? <Text style={[s.note, { color: t.muted }]}>Others see only your public boards.</Text> : null}
 
       {d.shared.length ? <><Sec>Shared with you</Sec>{tiles(d.shared, openMine, () => 'Shared')}</> : null}
-      {d.saved.length ? <><Sec>Saved boards</Sec>{tiles(d.saved, openOther, (b) => '♡ ' + (b.save_count || 0))}</> : null}
+      {d.saved.length ? <><Sec>Saved boards</Sec>{tiles(d.saved, openOther, (b) => plural(b.save_count || 0, 'save'))}</> : null}
     </View>
   );
 }

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { useHomeAmount } from '@/lib/data';
 import { boardLink, isSaved, openSharedBoard, rememberItem, setSaved, shareLink, type SharedBoard } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
@@ -17,6 +18,7 @@ import { friendly } from '@/lib/validate';
 /** Someone's board (public, or private opened with its link key): Save, Share, owner, items. */
 export default function BoardPage() {
   const t = useTheme();
+  const homeAmt = useHomeAmount();
   const { id, k } = useLocalSearchParams<{ id: string; k?: string }>();
   const { session } = useAuth();
   const me = session?.user.id;
@@ -65,10 +67,10 @@ export default function BoardPage() {
             @{d.owner.username}
           </Text>
         ) : d.owner?.name || ''}
-        {' · '}{plural(d.items.length, 'item')}{pub ? ' · ' + plural(saves, 'save') : ' · 🔒 by link'}
+        {' · '}{plural(d.items.length, 'item')}{pub ? ' · ' + plural(saves, 'save') : ' · Secret, link only'}
       </Text>
       <View style={s.actions}>
-        {canSave ? <View style={{ flex: 1 }}><Button title={saved ? '✓ Saved' : 'Save'} quiet={saved} busy={busy} onPress={toggleSave} /></View> : null}
+        {canSave ? <View style={{ flex: 1 }}><Button title={saved ? 'Saved' : 'Save'} quiet={saved} busy={busy} onPress={toggleSave} /></View> : null}
         <View style={{ flex: 1 }}><Button quiet title="Share" onPress={() => shareLink(boardLink(b), `${b.name} on Stashd`)} /></View>
       </View>
       {err ? <Text style={s.err}>{err}</Text> : null}
@@ -86,7 +88,7 @@ export default function BoardPage() {
         contentContainerStyle={{ paddingBottom: 48 }}
         ListEmptyComponent={<Empty title="Nothing here yet" text="This board is empty for now." />}
         renderItem={({ item }) => (
-          <ItemCard it={item} onPress={() => { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }} />
+          <ItemCard it={item} home={homeAmt(item)} onPress={() => { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }} />
         )}
       />
     </BackBar>

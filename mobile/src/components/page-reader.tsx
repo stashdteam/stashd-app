@@ -7,6 +7,7 @@ import type { ReadResult } from '@/lib/reader';
 
 type Read = (url: string) => Promise<ReadResult>;
 const Ctx = createContext<Read>(async () => ({ ok: false, error: 'unavailable' }));
+const CancelCtx = createContext<() => void>(() => {});
 
 /**
  * Backup link reader: opens the store page in an invisible browser on the phone and reads the
@@ -31,9 +32,12 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
     return new Promise<ReadResult>((resolve) => {
       done.current = resolve;
       setJob({ url, key: Date.now() });
-      timer.current = setTimeout(() => finish({ ok: false, error: 'timeout' }), 20000);
+      timer.current = setTimeout(() => finish({ ok: false, error: 'timeout' }), 15000);
     });
   }, [finish]);
+
+  /** Stop reading (e.g. the server already found the price). */
+  const cancel = useCallback(() => { if (done.current) finish({ ok: false, error: 'cancelled' }); }, [finish]);
 
   function onMessage(data: string) {
     try {
@@ -54,7 +58,7 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={read}>
+    <Ctx.Provider value={read}><CancelCtx.Provider value={cancel}>
       {children}
       {job ? (
         <View pointerEvents="none" style={s.hidden} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -74,11 +78,12 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
           />
         </View>
       ) : null}
-    </Ctx.Provider>
+    </CancelCtx.Provider></Ctx.Provider>
   );
 }
 
 export const usePageReader = () => useContext(Ctx);
+export const usePageReaderCancel = () => useContext(CancelCtx);
 
 const s = StyleSheet.create({
   // Real size (some stores don't render in a 0×0 page) but invisible and behind everything.

@@ -1,7 +1,7 @@
 import { useLastNotificationResponse } from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, Platform } from 'react-native';
 
 import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
@@ -35,7 +35,7 @@ function Gate() {
   if (session && profile && !profile.username) return <SetupProfile />;
   return (
     <>
-    <PushBridge />
+    {Platform.OS !== 'web' ? <PushBridge /> : null}
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="item/[id]" />

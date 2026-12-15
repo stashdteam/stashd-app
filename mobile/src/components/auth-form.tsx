@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { Button, Field, Tabs2, type InputRef } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -109,7 +110,10 @@ export function AuthForm() {
         <View style={s.checks}>
           {([[checks.len, '8 to 72 characters'], [checks.mix, 'Letters and a number'], [checks.safe, 'Not too easy to guess']] as const).map(
             ([ok, label]) => (
-              <Text key={label} style={[s.check, { color: ok ? t.text : t.muted }]}>{(ok ? '✓  ' : '○  ') + label}</Text>
+              <View key={label} style={s.checkRow} accessible accessibilityLabel={(ok ? 'Done: ' : 'To do: ') + label}>
+                <Icon name={ok ? 'check' : 'circle'} size={14} color={ok ? t.text : t.muted} />
+                <Text style={[s.check, { color: ok ? t.text : t.muted }]}>{label}</Text>
+              </View>
             ),
           )}
         </View>
@@ -127,6 +131,7 @@ const s = StyleSheet.create({
   h: { fontFamily: Fonts.serif, fontSize: 26, marginBottom: 10 },
   p: { fontSize: 15, lineHeight: 22, marginBottom: 18 },
   checks: { marginTop: -6, marginBottom: 14, gap: 4 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   check: { fontSize: 14 },
   err: { color: '#B3261E', fontSize: 14, marginBottom: 10 },
 });

@@ -66,7 +66,7 @@ export function SetupProfile() {
             maxLength={20}
             error={unErr}
           />
-          <Text style={[s.help, { color: unOk ? t.text : t.muted }]}>{unOk ? '✓ ' + unOk : 'Letters, numbers, dots and underscores.'}</Text>
+          <Text style={[s.help, { color: unOk ? t.text : t.muted }]}>{unOk ? unOk : 'Letters, numbers, dots and underscores.'}</Text>
           <Text style={[s.label, { color: t.muted }]}>Your currency</Text>
           <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" />
           <Text style={[s.help, { color: t.muted, marginBottom: 22 }]}>Totals and budgets use this. Other currencies are converted to it.</Text>

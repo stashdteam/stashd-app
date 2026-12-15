@@ -120,7 +120,7 @@ export default function Settings() {
                 error={un.err}
               />
               <Text style={[s.help, { color: un.ok ? t.text : t.muted, marginTop: -10 }]}>
-                {un.ok ? '✓ ' + un.ok : 'You can change it once every 30 days.'}
+                {un.ok ? un.ok : 'You can change it once every 30 days.'}
               </Text>
             </>
           )}
@@ -128,7 +128,7 @@ export default function Settings() {
           <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" />
           <Text style={[s.help, { color: t.muted }]}>Totals and budgets use this. Other currencies are converted at today's rate.</Text>
           {err ? <Text style={s.err}>{err}</Text> : null}
-          {msg ? <Text style={[s.ok, { color: t.text }]}>✓ {msg}</Text> : null}
+          {msg ? <Text style={[s.ok, { color: t.text }]}>{msg}</Text> : null}
           <Button title="Save" onPress={save} busy={busy} />
 
           <View style={[s.section, { borderTopColor: t.line }]}>

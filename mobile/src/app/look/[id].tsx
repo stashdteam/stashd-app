@@ -5,13 +5,14 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { BackBar } from '@/components/back-bar';
-import { Chips } from '@/components/chips';
+import { BoardPicker } from '@/components/board-picker';
 import { Empty } from '@/components/screen';
 import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
-import { money, percentOff, type Board } from '@/lib/data';
+import { boardFor, defaultBoard, FIRST_BOARD_NAME, lastBoard, NEW_BOARD, rememberBoard } from '@/lib/boards';
+import { money, percentOff, useHomeAmount, type Board } from '@/lib/data';
 import { copyItem, recalledItem } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
@@ -22,18 +23,25 @@ export default function LookPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { session } = useAuth();
   const mine = useCurrency();
+  const homeAmt = useHomeAmount();
   const { width } = useWindowDimensions();
   const it = recalledItem(id);
   const [boards, setBoards] = useState<Board[]>([]);
   const [pick, setPick] = useState(false);
   const [target, setTarget] = useState('');
+  const [newName, setNewName] = useState(FIRST_BOARD_NAME);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
   useFocusEffect(useCallback(() => {
     if (!session) return;
     supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', session.user.id).order('created_at')
-      .then((r) => setBoards((r.data as Board[]) || []));
+      .then(async (r) => {
+        const list = (r.data as Board[]) || [];
+        setBoards(list);
+        const last = await lastBoard();
+        setTarget((cur) => (cur && (cur === NEW_BOARD || list.some((b) => b.id === cur)) ? cur : defaultBoard(list.map((b) => b.id), last)));
+      });
   }, [session]));
 
   if (!it) return <BackBar><Empty title="Item not found" text="Go back and open it again." /></BackBar>;
@@ -42,11 +50,19 @@ export default function LookPage() {
   async function save() {
     if (!session || !it) return;
     setBusy(true); setMsg('');
-    const e = await copyItem(it, session.user.id, target || null, mine);
-    setBusy(false);
-    if (e) return setMsg(friendly(e));
-    setPick(false);
-    setMsg(`Saved to ${boards.find((b) => b.id === target)?.name || 'your stash'}.`);
+    try {
+      const bid = await boardFor(session.user.id, target, newName);
+      const e = await copyItem(it, session.user.id, bid, mine);
+      if (e) throw e;
+      rememberBoard(bid);
+      setPick(false);
+      setMsg(`Saved to ${boards.find((b) => b.id === bid)?.name || newName.trim()}.`);
+      if (target === NEW_BOARD) setTarget(bid);
+    } catch (e) {
+      setMsg(friendly(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -61,13 +77,13 @@ export default function LookPage() {
             {off > 0 ? <Text style={[s.was, { color: t.muted }]}>{money(it.was_price, it.currency)}</Text> : null}
             {off > 0 ? <Text style={{ color: t.rose, fontWeight: '700' }}>−{off}%</Text> : null}
           </View>
+          {it.currency && it.currency !== mine && homeAmt(it) != null ? <Text style={[s.meta, { color: t.muted }]}>≈ {money(homeAmt(it), mine, true)}</Text> : null}
           {it.sold_out ? <Text style={[s.meta, { color: t.muted }]}>Sold out right now</Text> : null}
           {it.url ? <Button title="Open store page" onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
           {session ? (
             pick ? (
               <View style={{ marginTop: 18 }}>
-                <Text style={[s.small, { color: t.muted }]}>Save to</Text>
-                <Chips items={[{ id: '', label: 'No board' }, ...boards.map((b) => ({ id: b.id, label: b.name }))]} value={target} onChange={setTarget} />
+                <BoardPicker label="Save to" boards={boards.map((b) => ({ id: b.id, label: b.name }))} value={target} onChange={setTarget} newName={newName} onNewName={setNewName} />
                 <Button title="Save here" busy={busy} onPress={save} />
               </View>
             ) : <Button quiet title="Save to my board" onPress={() => setPick(true)} />

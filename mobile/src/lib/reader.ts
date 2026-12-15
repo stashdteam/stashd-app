@@ -50,7 +50,7 @@ export function findUrl(text: string) {
   return links.find((u) => host(u) && !social.test(host(u))) || links.find((u) => host(u)) || '';
 }
 
-/** A product name from shared text, e.g. "Check out Wool Coat on FARFETCH https://…" → "Wool Coat". */
+/** A product name from shared text, e.g. "Check out Wool Coat on FARFETCH https://..." gives "Wool Coat". */
 export function titleFromText(text: string, url: string) {
   let t = text.replace(url, ' ')
     .replace(/https?:\/\/\S+/g, ' ')

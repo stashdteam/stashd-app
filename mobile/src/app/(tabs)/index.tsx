@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleShe
 
 import { BudgetCard } from '@/components/budget';
 import { Chips } from '@/components/chips';
+import { Icon } from '@/components/icon';
 import { ItemCard } from '@/components/item-card';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Tabs2 } from '@/components/ui';
@@ -93,16 +94,17 @@ function MyStash() {
           items={[
             { id: 'all', label: 'All' },
             ...boards.map((b) => ({ id: b.id, label: b.name })),
-            ...shared.map((b) => ({ id: b.id, label: '👥 ' + b.name, dashed: true })),
+            ...shared.map((b) => ({ id: b.id, label: b.name, dashed: true })),
             { id: NEW_BOARD, label: '+ Board', dashed: true },
           ]}
         />
       </View>
       {current ? (
         <View style={s.boardHead}>
-          <Text numberOfLines={1} style={[s.boardName, { color: t.text }]}>
-            {current.name}{current.visibility !== 'public' ? '  🔒' : ''}
-          </Text>
+          <View style={s.nameRow}>
+            <Text numberOfLines={1} style={[s.boardNameIn, { color: t.text }]}>{current.name}</Text>
+            {current.visibility !== 'public' ? <Icon name="lock" size={16} color={t.muted} /> : null}
+          </View>
           <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/board-share', params: { id: current.id } })} style={s.editBtn} hitSlop={6}>
             <Text style={[s.editText, { color: t.accent }]}>Share</Text>
           </Pressable>
@@ -152,7 +154,7 @@ function MyStash() {
       onPress={() => router.push('/notifications')}
       hitSlop={6}
       style={s.bell}>
-      <Text style={s.bellIcon}>🔔</Text>
+      <Icon name="bell" size={22} color={t.text} />
       {unread ? <View style={[s.badge, { backgroundColor: t.accent }]}><Text style={s.badgeText}>{unread > 9 ? '9+' : unread}</Text></View> : null}
     </Pressable>
   );
@@ -173,6 +175,7 @@ function MyStash() {
           renderItem={({ item }) => (
             <ItemCard
               it={item}
+              home={homeAmt(item)}
               onPress={() => {
                 // View-only shared boards open the read-only view.
                 if (sharedB?.role === 'viewer') { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }
@@ -197,7 +200,6 @@ function MyStash() {
 
 const s = StyleSheet.create({
   bell: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  bellIcon: { fontSize: 20 },
   badge: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
   list: { paddingBottom: 48 },
@@ -205,6 +207,8 @@ const s = StyleSheet.create({
   chips: { paddingTop: 12, paddingBottom: 6 },
   row: { gap: 2 },
   boardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, paddingTop: 10 },
+  nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  boardNameIn: { fontFamily: Fonts.serif, fontSize: 26, flexShrink: 1 },
   boardName: { fontFamily: Fonts.serif, fontSize: 26, flex: 1 },
   editBtn: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   editText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },

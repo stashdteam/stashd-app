@@ -8,13 +8,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chips } from '@/components/chips';
+import { Icon } from '@/components/icon';
 import { Button, Field } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { usePageReader } from '@/components/page-reader';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
-import { money, percentOff, type Board, type Item } from '@/lib/data';
+import { rememberBoard } from '@/lib/boards';
+import { money, percentOff, useHomeAmount, type Board, type Item } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -35,6 +37,7 @@ export default function ItemScreen() {
   const [checking, setChecking] = useState(false);
   const [history, setHistory] = useState<{ price: number | null; currency: string | null; sold_out: boolean | null; checked_at: string }[]>([]);
   const mine = useCurrency();
+  const homeAmt = useHomeAmount();
   const readOnPhone = usePageReader();
   const gallery = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -149,14 +152,20 @@ export default function ItemScreen() {
                 {off > 0 ? <Text style={[s.was, { color: t.muted }]}>{money(it.was_price, it.currency)}</Text> : null}
                 {off > 0 ? <Text style={[s.off, { color: t.rose }]}>−{off}%</Text> : null}
               </View>
+              {it.currency && it.currency !== mine && homeAmt(it) != null ? (
+                <Text style={[s.checked, { color: t.muted, marginBottom: 4 }]}>
+                  ≈ {money(homeAmt(it), mine, true)}
+                </Text>
+              ) : null}
 
               <View style={s.checkRow}>
                 <Text style={[s.checked, { color: t.muted }]}>
                   {it.last_checked_at ? `Checked ${ago(it.last_checked_at)}` : 'Checked automatically about once a day'}
                 </Text>
                 {it.url ? (
-                  <Pressable accessibilityRole="button" onPress={refresh} disabled={checking} style={s.refresh} hitSlop={6}>
-                    <Text style={[s.refreshText, { color: t.accent }]}>{checking ? 'Checking…' : '↻ Refresh price'}</Text>
+                  <Pressable accessibilityRole="button" onPress={refresh} disabled={checking} style={[s.refresh, s.refreshRow]} hitSlop={6}>
+                    {checking ? null : <Icon name="refresh" size={13} color={t.accent} />}
+                    <Text style={[s.refreshText, { color: t.accent }]}>{checking ? 'Checking…' : 'Refresh price'}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -188,9 +197,9 @@ export default function ItemScreen() {
                 <View style={{ marginBottom: 18 }}>
                   <Text style={[s.small, { color: t.muted }]}>Board</Text>
                   <Chips
-                    items={[{ id: '', label: 'No board' }, ...boards.map((b) => ({ id: b.id, label: b.name }))]}
+                    items={boards.map((b) => ({ id: b.id, label: b.name }))}
                     value={it.board_id || ''}
-                    onChange={(b) => save({ board_id: b || null })}
+                    onChange={(b) => { if (b) { save({ board_id: b }); rememberBoard(b); } }}
                   />
                 </View>
               ) : null}
@@ -235,6 +244,7 @@ const s = StyleSheet.create({
   checkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   checked: { fontSize: 13, flex: 1 },
   refresh: { minHeight: 44, justifyContent: 'center', paddingLeft: 12 },
+  refreshRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   refreshText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
   note2: { fontSize: 14, marginBottom: 12 },
   history: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 24, paddingTop: 14 },

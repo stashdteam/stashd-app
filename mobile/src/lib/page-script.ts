@@ -77,12 +77,13 @@ export const PAGE_SCRIPT = `(function () {
   function tick() {
     tries++;
     var r = read();
-    // Wait for apps that fill the page in after loading (up to ~9 s), then send what we have.
-    if ((r.p || r.pt) || tries >= 9) window.ReactNativeWebView.postMessage(JSON.stringify(r));
-    else setTimeout(tick, 1000);
+    // Send as soon as a price shows (no need to wait for every photo and tracker to load).
+    // Pages that fill in later get up to ~10 s.
+    if ((r.p || r.pt) || tries >= 20) window.ReactNativeWebView.postMessage(JSON.stringify(r));
+    else setTimeout(tick, 500);
   }
-  if (document.readyState === 'complete') setTimeout(tick, 600);
-  else window.addEventListener('load', function () { setTimeout(tick, 600); });
+  if (document.readyState !== 'loading') setTimeout(tick, 150);
+  else document.addEventListener('DOMContentLoaded', function () { setTimeout(tick, 150); });
 })(); true;`;
 
 const SYMBOLS: [RegExp, string][] = [

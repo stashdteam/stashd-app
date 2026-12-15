@@ -13,7 +13,7 @@ import { enablePush, pushState, type PushState } from '@/lib/push';
 import { ago, changeText } from '@/lib/refresh';
 import { supabase } from '@/lib/supabase';
 
-/** 🔔 list: price drops/rises and stock changes found by the hourly check, newest first. */
+/** Notifications list (bell on Stash): price drops/rises and stock changes found by the hourly check, newest first. */
 export default function NotificationsScreen() {
   const t = useTheme();
   const [list, setList] = useState<Note[] | null>(null);
