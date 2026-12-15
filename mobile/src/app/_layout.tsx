@@ -1,16 +1,41 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { useLastNotificationResponse } from 'expo-notifications';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { enablePush, itemFromResponse, pushState } from '@/lib/push';
+
+/** Keeps this phone's push token fresh and opens the item when a notification is tapped. */
+function PushBridge() {
+  const { session } = useAuth();
+  const uid = session?.user.id;
+  useEffect(() => {
+    // Only refresh if notifications are already allowed; asking happens in Settings / Notifications.
+    if (uid) pushState().then((s) => { if (s === 'on') enablePush(false); });
+  }, [uid]);
+  const last = useLastNotificationResponse();
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    const id = itemFromResponse(last);
+    const key = last?.notification.request.identifier;
+    if (!uid || !id || !key || opened.current === key) return;
+    opened.current = key;
+    router.push({ pathname: '/item/[id]', params: { id } });
+  }, [last, uid]);
+  return null;
+}
 
 /** Signed in without a username yet? Ask for it before showing the app. */
 function Gate() {
   const { session, profile } = useAuth();
   if (session && profile && !profile.username) return <SetupProfile />;
   return (
+    <>
+    <PushBridge />
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="item/[id]" />
@@ -24,6 +49,7 @@ function Gate() {
       <Stack.Screen name="follows" />
       <Stack.Screen name="expo-sharing" options={{ animation: 'none' }} />
     </Stack>
+    </>
   );
 }
 

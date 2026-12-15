@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Empty, Screen } from '@/components/screen';
+import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { friendly } from '@/lib/validate';
 import { money } from '@/lib/data';
 import type { Note } from '@/lib/notifications';
+import { enablePush, pushState, type PushState } from '@/lib/push';
 import { ago, changeText } from '@/lib/refresh';
 import { supabase } from '@/lib/supabase';
 
@@ -16,6 +18,8 @@ export default function NotificationsScreen() {
   const t = useTheme();
   const [list, setList] = useState<Note[] | null>(null);
   const [err, setErr] = useState('');
+  const [push, setPush] = useState<PushState>('unsupported');
+  useEffect(() => { pushState().then(setPush); }, []);
 
   useEffect(() => {
     (async () => {
@@ -44,7 +48,18 @@ export default function NotificationsScreen() {
           data={list}
           keyExtractor={(n) => n.id}
           contentContainerStyle={s.list}
-          ListHeaderComponent={err ? <Text style={s.err}>{err}</Text> : undefined}
+          ListHeaderComponent={
+            <>
+              {err ? <Text style={s.err}>{err}</Text> : null}
+              {push === 'off' ? (
+                <View style={[s.ask, { backgroundColor: t.surface, borderColor: t.line }]}>
+                  <Text style={[s.title, { color: t.text }]}>Get these on your lock screen</Text>
+                  <Text style={[s.line, { color: t.muted }]}>We'll tell you when something you stashed drops in price or is back in stock.</Text>
+                  <Button title="Turn on notifications" onPress={async () => setPush(await enablePush(true))} />
+                </View>
+              ) : null}
+            </>
+          }
           ListEmptyComponent={<Empty title="All quiet" text="We check your stash every few hours. Price drops and restocks show up here." />}
           renderItem={({ item: n }) => {
             const m = (v?: number) => money(v, n.currency);
@@ -80,4 +95,5 @@ const s = StyleSheet.create({
   line: { fontSize: 14, marginTop: 3 },
   when: { fontSize: 12, marginTop: 4 },
   err: { color: '#B3261E', padding: 18 },
+  ask: { margin: 18, padding: 16, borderWidth: StyleSheet.hairlineWidth },
 });

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chips } from '@/components/chips';
@@ -10,6 +10,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { WEBSITE } from '@/lib/config';
+import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { fmtDate, nextUsernameChange, useUsernameCheck } from '@/lib/username';
 import { CURRENCIES, cleanUsername, friendly, usernameFormat } from '@/lib/validate';
@@ -27,6 +28,21 @@ export default function Settings() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [push, setPush] = useState<PushState>('unsupported');
+  useEffect(() => { pushState().then(setPush); }, []);
+  async function togglePush(on: boolean) {
+    if (!on) { await disablePush(); return setPush('off'); }
+    const r = await enablePush(true);
+    setPush(r);
+    if (r === 'denied') Alert.alert('Notifications are off', 'Turn them on for Stashd in your phone\'s Settings.', [
+      { text: 'Not now', style: 'cancel' }, { text: 'Open Settings', onPress: () => Linking.openSettings() },
+    ]);
+  }
+  async function signOut() {
+    await disablePush().catch(() => {});
+    await supabase.auth.signOut();
+    router.replace('/');
+  }
   // Fill the form once the profile has loaded (e.g. opened straight from a link).
   const filled = useRef(!!profile);
   useEffect(() => {
@@ -118,7 +134,22 @@ export default function Settings() {
           <View style={[s.section, { borderTopColor: t.line }]}>
             <Text style={[s.small, { color: t.muted }]}>Signed in as</Text>
             <Text style={[s.value, { color: t.text }]}>{session?.user.email}</Text>
-            <Button title="Sign out" quiet onPress={() => supabase.auth.signOut().then(() => router.replace('/'))} />
+            <Button title="Sign out" quiet onPress={signOut} />
+          </View>
+
+          <View style={[s.section, { borderTopColor: t.line }]}>
+            <View style={s.switchRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[s.value, { color: t.text, marginBottom: 2 }]}>Price drops and restocks</Text>
+                <Text style={[s.help, { color: t.muted, marginTop: 0, marginBottom: 0 }]}>
+                  {push === 'unsupported' ? 'Available in the App Store / TestFlight version.'
+                    : push === 'denied' ? 'Notifications are off for Stashd in your phone\'s Settings.'
+                    : 'A notification when something in your stash drops in price or is back in stock.'}
+                </Text>
+              </View>
+              <Switch value={push === 'on'} disabled={push === 'unsupported'} onValueChange={togglePush} accessibilityLabel="Price drops and restocks"
+                trackColor={{ true: t.button }} thumbColor={Platform.OS === 'ios' ? undefined : '#FFFFFF'} />
+            </View>
           </View>
 
           <View style={[s.section, { borderTopColor: t.line }]}>
@@ -157,6 +188,7 @@ const s = StyleSheet.create({
   ok: { fontSize: 14, marginBottom: 10 },
   section: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 28, paddingTop: 18 },
   link: { minHeight: 44, justifyContent: 'center' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   linkText: { fontSize: 15, textDecorationLine: 'underline' },
   danger: { color: '#B3261E', fontSize: 15 },
 });

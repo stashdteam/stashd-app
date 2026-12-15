@@ -329,8 +329,34 @@ async function checkItem(item: Item, notify: boolean) {
       user_id: item.user_id, item_id: item.id, kind: n.kind, old_price: n.old_price, new_price: n.new_price,
       currency: n.currency, title: String(item.title || "").slice(0, 140),
     })));
+    await sendPush(item, notes).catch(() => { /* a failed push never blocks the price check */ });
   }
   return { status: res.ok ? "ok" : (res.error || "failed"), item: saved || { ...item, ...upd }, changes: notes };
+}
+
+// Push to the owner's phones through Expo's push service (tokens saved by the app, supabase/011_push.sql).
+const PUSH_TITLE: Record<string, string> = { price_drop: "Price drop ↓", price_up: "Price went up", back_in_stock: "Back in stock!", sold_out: "Now sold out" };
+function fmtMoney(n: number | null | undefined, cur: string | null | undefined) {
+  return n == null ? "" : (cur ? cur + " " : "") + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+// deno-lint-ignore no-explicit-any
+export async function sendPush(item: Item, notes: any[]) {
+  const { data: rows } = await admin().from("push_tokens").select("token").eq("user_id", item.user_id);
+  if (!rows?.length) return;
+  const name = String(item.title || "An item in your stash").slice(0, 80);
+  const n = notes.find((x) => x.kind === "price_drop" || x.kind === "back_in_stock") || notes[0];
+  const body = n.kind === "price_drop" || n.kind === "price_up"
+    ? `${name}: now ${fmtMoney(n.new_price, n.currency)} (was ${fmtMoney(n.old_price, n.currency)})`
+    : name;
+  const messages = rows.map((r: { token: string }) => ({ to: r.token, title: PUSH_TITLE[n.kind] || "Stashd", body, sound: "default", data: { item_id: item.id } }));
+  const res = await fetch("https://exp.host/--/api/v2/push/send", {
+    method: "POST", headers: { "accept": "application/json", "content-type": "application/json" }, body: JSON.stringify(messages),
+  });
+  const out = await res.json().catch(() => null);
+  // Forget phones that uninstalled the app or turned notifications off.
+  // deno-lint-ignore no-explicit-any
+  const gone = (out?.data || []).map((tk: any, i: number) => (tk?.details?.error === "DeviceNotRegistered" ? messages[i].to : null)).filter(Boolean);
+  if (gone.length) await admin().from("push_tokens").delete().in("token", gone);
 }
 
 async function runCron(req: Request) {
