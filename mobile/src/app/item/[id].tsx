@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View,
 } from 'react-native';
@@ -36,6 +36,7 @@ export default function ItemScreen() {
   const [history, setHistory] = useState<{ price: number | null; currency: string | null; sold_out: boolean | null; checked_at: string }[]>([]);
   const mine = useCurrency();
   const readOnPhone = usePageReader();
+  const gallery = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     (async () => {
@@ -119,6 +120,7 @@ export default function ItemScreen() {
             {photos.length ? (
               <View>
                 <ScrollView
+                  ref={gallery}
                   horizontal
                   pagingEnabled
                   showsHorizontalScrollIndicator={false}
@@ -131,6 +133,11 @@ export default function ItemScreen() {
                   <View style={s.dots}>
                     {photos.map((u, n) => <View key={u} style={[s.dot, { backgroundColor: n === page ? t.text : t.line }]} />)}
                   </View>
+                ) : null}
+                {page > 0 && photos[page] !== it.image_url ? (
+                  <Pressable accessibilityRole="button" onPress={() => { save({ image_url: photos[page] }); setPage(0); gallery.current?.scrollTo({ x: 0, animated: false }); }} style={s.cover}>
+                    <Text style={[s.refreshText, { color: t.accent }]}>Set as cover photo</Text>
+                  </Pressable>
                 ) : null}
               </View>
             ) : null}
@@ -215,6 +222,7 @@ export default function ItemScreen() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  cover: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   top: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   back: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 32, lineHeight: 34 },

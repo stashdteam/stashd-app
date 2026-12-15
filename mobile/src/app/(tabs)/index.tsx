@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { BudgetCard } from '@/components/budget';
 import { Chips } from '@/components/chips';
@@ -12,6 +12,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { money, useHomeAmount, useStash } from '@/lib/data';
 import { useUnread } from '@/lib/notifications';
+import { boardLink, rememberItem, shareLink } from '@/lib/social';
+import { supabase } from '@/lib/supabase';
+import { friendly } from '@/lib/validate';
 
 type Tab = 'tobuy' | 'bought';
 const NEW_BOARD = '__new__';
@@ -36,16 +39,27 @@ function MyStash() {
   const t = useTheme();
   const cur = useCurrency();
   const homeAmt = useHomeAmount();
-  const { boards, items, loading, error, reload } = useStash();
+  const { session } = useAuth();
+  const { boards, items, shared, sharedItems, loading, error, reload } = useStash();
+  const params = useLocalSearchParams<{ board?: string }>();
   const unread = useUnread();
   const [board, setBoard] = useState('all');
   const [tab, setTab] = useState<Tab>('tobuy');
   const [refreshing, setRefreshing] = useState(false);
 
+  // Opened from a board on the Profile tab.
+  useEffect(() => { if (params.board) { setBoard(params.board); router.setParams({ board: undefined }); } }, [params.board]);
   const current = boards.find((b) => b.id === board);
-  // The selected board was deleted: go back to All.
-  useEffect(() => { if (!loading && board !== 'all' && !current) setBoard('all'); }, [loading, board, current]);
-  const inBoard = useMemo(() => (board === 'all' ? items : items.filter((i) => i.board_id === board)), [items, board]);
+  const sharedB = shared.find((b) => b.id === board);
+  // The selected board was deleted (or I left it): go back to All.
+  useEffect(() => { if (!loading && board !== 'all' && !current && !sharedB) setBoard('all'); }, [loading, board, current, sharedB]);
+  // All = my own stash only; boards shared with me show their own items and don't count in my totals.
+  const inBoard = useMemo(() => {
+    if (sharedB) return sharedItems.filter((i) => i.board_id === board);
+    const own = new Set(boards.map((b) => b.id));
+    const mine = items.filter((i) => !i.board_id || own.has(i.board_id));
+    return board === 'all' ? mine : mine.filter((i) => i.board_id === board);
+  }, [items, sharedItems, boards, board, sharedB]);
   const toBuy = inBoard.filter((i) => !i.bought);
   const bought = inBoard.filter((i) => i.bought);
   const shown = tab === 'tobuy' ? toBuy : bought;
@@ -58,6 +72,17 @@ function MyStash() {
   const spent = sum(bought);
   const showBudget = current && current.in_budget && current.budget != null && Number(current.budget) > 0;
 
+  function leave() {
+    if (!sharedB || !session) return;
+    Alert.alert(`Leave “${sharedB.name}”?`, 'It disappears from your stash. The owner can invite you again.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: async () => {
+        const r = await supabase.from('board_members').delete().eq('board_id', sharedB.id).eq('user_id', session.user.id);
+        if (r.error) Alert.alert('Couldn\'t leave', friendly(r.error)); else { setBoard('all'); reload(); }
+      } },
+    ]);
+  }
+
   const header = (
     <View>
       <View style={s.chips}>
@@ -65,7 +90,12 @@ function MyStash() {
           label="Boards"
           value={board}
           onChange={(v) => (v === NEW_BOARD ? router.push('/board-edit') : setBoard(v))}
-          items={[{ id: 'all', label: 'All' }, ...boards.map((b) => ({ id: b.id, label: b.name })), { id: NEW_BOARD, label: '+ Board', dashed: true }]}
+          items={[
+            { id: 'all', label: 'All' },
+            ...boards.map((b) => ({ id: b.id, label: b.name })),
+            ...shared.map((b) => ({ id: b.id, label: '👥 ' + b.name, dashed: true })),
+            { id: NEW_BOARD, label: '+ Board', dashed: true },
+          ]}
         />
       </View>
       {current ? (
@@ -73,8 +103,29 @@ function MyStash() {
           <Text numberOfLines={1} style={[s.boardName, { color: t.text }]}>
             {current.name}{current.visibility !== 'public' ? '  🔒' : ''}
           </Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/board-share', params: { id: current.id } })} style={s.editBtn} hitSlop={6}>
+            <Text style={[s.editText, { color: t.accent }]}>Share</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/board-edit', params: { id: current.id } })} style={s.editBtn} hitSlop={6}>
             <Text style={[s.editText, { color: t.accent }]}>Edit</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {sharedB ? (
+        <View style={s.boardHead}>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={[s.boardName, { color: t.text }]}>{sharedB.name}</Text>
+            <Text style={{ color: t.muted, fontSize: 13 }}>
+              {sharedB.owner ? '@' + sharedB.owner + ' · ' : ''}{sharedB.role === 'editor' ? 'You can add' : 'View only'} · not in your totals
+            </Text>
+          </View>
+          {sharedB.visibility === 'public' ? (
+            <Pressable accessibilityRole="button" onPress={() => shareLink(boardLink(sharedB), `${sharedB.name} on Stashd`)} style={s.editBtn} hitSlop={6}>
+              <Text style={[s.editText, { color: t.accent }]}>Share</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" onPress={leave} style={s.editBtn} hitSlop={6}>
+            <Text style={[s.editText, { color: t.accent }]}>Leave</Text>
           </Pressable>
         </View>
       ) : null}
@@ -84,7 +135,7 @@ function MyStash() {
         onChange={setTab}
         options={[['tobuy', `To buy · ${toBuy.length}`], ['bought', `Bought · ${bought.length}`]]}
       />
-      {!showBudget && (!current || current.in_budget) ? (
+      {!sharedB && !showBudget && (!current || current.in_budget) ? (
         <View style={[s.total, { borderBottomColor: t.line }]}>
           <Text style={[s.totalLabel, { color: t.muted }]}>{tab === 'tobuy' ? 'Left to spend' : 'Spent'}</Text>
           <Text style={[s.totalValue, { color: t.text }]}>{money(tab === 'tobuy' ? planned : spent, cur, true)}</Text>
@@ -119,7 +170,16 @@ function MyStash() {
           ListHeaderComponent={header}
           ListHeaderComponentStyle={s.head}
           contentContainerStyle={s.list}
-          renderItem={({ item }) => <ItemCard it={item} onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })} />}
+          renderItem={({ item }) => (
+            <ItemCard
+              it={item}
+              onPress={() => {
+                // View-only shared boards open the read-only view.
+                if (sharedB?.role === 'viewer') { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }
+                else router.push({ pathname: '/item/[id]', params: { id: item.id } });
+              }}
+            />
+          )}
           ListEmptyComponent={
             <Empty
               title={tab === 'tobuy' ? 'Your stash is empty' : 'Nothing bought yet'}
@@ -144,7 +204,7 @@ const s = StyleSheet.create({
   head: { paddingHorizontal: 18 },
   chips: { paddingTop: 12, paddingBottom: 6 },
   row: { gap: 2 },
-  boardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 },
+  boardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, paddingTop: 10 },
   boardName: { fontFamily: Fonts.serif, fontSize: 26, flex: 1 },
   editBtn: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   editText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },

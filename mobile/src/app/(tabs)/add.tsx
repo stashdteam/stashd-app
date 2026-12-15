@@ -57,8 +57,15 @@ function AddForm({ uid }: { uid: string }) {
       if (x.url) readRef.current(x.url, x.text);
       else setErr('We couldn\'t find a link in what you shared. Copy the product link and paste it here.');
     });
-    supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', uid).order('created_at')
-      .then((r) => { if (r.data) setBoards(r.data as Board[]); });
+    // My boards, then boards friends shared with me where I "Can add".
+    Promise.all([
+      supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', uid).order('created_at'),
+      supabase.from('board_members').select('b:boards(id, name, in_budget, budget, visibility)').eq('user_id', uid).eq('role', 'editor'),
+    ]).then(([r, m]) => {
+      const shared = ((m.data || []) as unknown as { b: Board | null }[]).map((x) => x.b).filter((b): b is Board => !!b)
+        .map((b) => ({ ...b, name: '👥 ' + b.name }));
+      setBoards([...((r.data as Board[]) || []), ...shared]);
+    });
   }, [uid]));
 
   useEffect(() => { readRef.current = read; });

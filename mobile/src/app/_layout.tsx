@@ -17,6 +17,11 @@ function Gate() {
       <Stack.Screen name="board-edit" options={{ presentation: 'modal' }} />
       <Stack.Screen name="settings" />
       <Stack.Screen name="notifications" />
+      <Stack.Screen name="board-share" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="b/[id]" />
+      <Stack.Screen name="u/[username]" />
+      <Stack.Screen name="look/[id]" />
+      <Stack.Screen name="follows" />
       <Stack.Screen name="expo-sharing" options={{ animation: 'none' }} />
     </Stack>
   );

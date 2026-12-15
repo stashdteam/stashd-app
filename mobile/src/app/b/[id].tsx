@@ -1,0 +1,103 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+
+import { ItemCard } from '@/components/item-card';
+import { BackBar } from '@/components/back-bar';
+import { Empty } from '@/components/screen';
+import { plural } from '@/components/social-ui';
+import { Button } from '@/components/ui';
+import { Fonts } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth';
+import { boardLink, isSaved, openSharedBoard, rememberItem, setSaved, shareLink, type SharedBoard } from '@/lib/social';
+import { supabase } from '@/lib/supabase';
+import { friendly } from '@/lib/validate';
+
+/** Someone's board (public, or private opened with its link key): Save, Share, owner, items. */
+export default function BoardPage() {
+  const t = useTheme();
+  const { id, k } = useLocalSearchParams<{ id: string; k?: string }>();
+  const { session } = useAuth();
+  const me = session?.user.id;
+  const [d, setD] = useState<SharedBoard | null | undefined>(undefined);
+  const [saves, setSaves] = useState(0);
+  const [saved, setSavedState] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      const r = await openSharedBoard(id, k);
+      setD(r);
+      if (!r) return;
+      if (r.board.visibility === 'public') {
+        const sc = await supabase.from('boards').select('save_count').eq('id', id).maybeSingle();
+        setSaves(sc.data?.save_count || 0);
+      }
+      if (me && r.board.user_id !== me) setSavedState(await isSaved(me, id));
+    })();
+  }, [id, k, me]);
+
+  if (d === undefined) return <BackBar><ActivityIndicator style={{ marginTop: 48 }} color={t.accent} /></BackBar>;
+  if (!d) return <BackBar><Empty title="This board is private" text="Ask the owner to add you, or to switch on link sharing." /></BackBar>;
+
+  const b = d.board;
+  const pub = b.visibility === 'public';
+  const canSave = pub && !!me && b.user_id !== me;
+
+  async function toggleSave() {
+    if (!me) return;
+    setBusy(true); setErr('');
+    const e = await setSaved(me, id, !saved);
+    setBusy(false);
+    if (e) return setErr(friendly(e));
+    setSaves((n) => Math.max(0, n + (saved ? -1 : 1)));
+    setSavedState(!saved);
+  }
+
+  const header = (
+    <View style={s.head}>
+      <Text accessibilityRole="header" style={[s.h, { color: t.text }]}>{b.name}</Text>
+      <Text style={[s.meta, { color: t.muted }]}>
+        {d.owner?.username ? (
+          <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => router.push({ pathname: '/u/[username]', params: { username: d.owner!.username! } })}>
+            @{d.owner.username}
+          </Text>
+        ) : d.owner?.name || ''}
+        {' · '}{plural(d.items.length, 'item')}{pub ? ' · ' + plural(saves, 'save') : ' · 🔒 by link'}
+      </Text>
+      <View style={s.actions}>
+        {canSave ? <View style={{ flex: 1 }}><Button title={saved ? '✓ Saved' : 'Save'} quiet={saved} busy={busy} onPress={toggleSave} /></View> : null}
+        <View style={{ flex: 1 }}><Button quiet title="Share" onPress={() => shareLink(boardLink(b), `${b.name} on Stashd`)} /></View>
+      </View>
+      {err ? <Text style={s.err}>{err}</Text> : null}
+    </View>
+  );
+
+  return (
+    <BackBar>
+      <FlatList
+        data={d.items}
+        keyExtractor={(i) => i.id}
+        numColumns={2}
+        columnWrapperStyle={s.row}
+        ListHeaderComponent={header}
+        contentContainerStyle={{ paddingBottom: 48 }}
+        ListEmptyComponent={<Empty title="Nothing here yet" text="This board is empty for now." />}
+        renderItem={({ item }) => (
+          <ItemCard it={item} onPress={() => { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }} />
+        )}
+      />
+    </BackBar>
+  );
+}
+
+const s = StyleSheet.create({
+  head: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 18 },
+  h: { fontFamily: Fonts.serif, fontSize: 30 },
+  meta: { fontSize: 14, marginTop: 4 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  row: { gap: 2 },
+  err: { color: '#B3261E', marginTop: 8 },
+});

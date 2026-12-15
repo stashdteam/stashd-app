@@ -1,0 +1,92 @@
+import { Image } from 'expo-image';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { BackBar } from '@/components/back-bar';
+import { Chips } from '@/components/chips';
+import { Empty } from '@/components/screen';
+import { Button } from '@/components/ui';
+import { Fonts } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useAuth, useCurrency } from '@/lib/auth';
+import { money, percentOff, type Board } from '@/lib/data';
+import { copyItem, recalledItem } from '@/lib/social';
+import { supabase } from '@/lib/supabase';
+import { friendly } from '@/lib/validate';
+
+/** An item on someone else's board: look, open the store, or save a copy to one of my boards. */
+export default function LookPage() {
+  const t = useTheme();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { session } = useAuth();
+  const mine = useCurrency();
+  const { width } = useWindowDimensions();
+  const it = recalledItem(id);
+  const [boards, setBoards] = useState<Board[]>([]);
+  const [pick, setPick] = useState(false);
+  const [target, setTarget] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useFocusEffect(useCallback(() => {
+    if (!session) return;
+    supabase.from('boards').select('id, name, in_budget, budget, visibility').eq('user_id', session.user.id).order('created_at')
+      .then((r) => setBoards((r.data as Board[]) || []));
+  }, [session]));
+
+  if (!it) return <BackBar><Empty title="Item not found" text="Go back and open it again." /></BackBar>;
+  const off = percentOff(it);
+
+  async function save() {
+    if (!session || !it) return;
+    setBusy(true); setMsg('');
+    const e = await copyItem(it, session.user.id, target || null, mine);
+    setBusy(false);
+    if (e) return setMsg(friendly(e));
+    setPick(false);
+    setMsg(`Saved to ${boards.find((b) => b.id === target)?.name || 'your stash'}.`);
+  }
+
+  return (
+    <BackBar>
+      <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+        {it.image_url ? <Image source={{ uri: it.image_url }} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
+        <View style={s.body}>
+          {it.brand ? <Text style={[s.brand, { color: t.muted }]}>{it.brand}</Text> : null}
+          <Text style={[s.title, { color: t.text }]}>{it.title || 'Untitled'}</Text>
+          <View style={s.priceRow}>
+            <Text style={[s.price, { color: t.text }]}>{money(it.price, it.currency)}</Text>
+            {off > 0 ? <Text style={[s.was, { color: t.muted }]}>{money(it.was_price, it.currency)}</Text> : null}
+            {off > 0 ? <Text style={{ color: t.rose, fontWeight: '700' }}>−{off}%</Text> : null}
+          </View>
+          {it.sold_out ? <Text style={[s.meta, { color: t.muted }]}>Sold out right now</Text> : null}
+          {it.url ? <Button title="Open store page" onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
+          {session ? (
+            pick ? (
+              <View style={{ marginTop: 18 }}>
+                <Text style={[s.small, { color: t.muted }]}>Save to</Text>
+                <Chips items={[{ id: '', label: 'No board' }, ...boards.map((b) => ({ id: b.id, label: b.name }))]} value={target} onChange={setTarget} />
+                <Button title="Save here" busy={busy} onPress={save} />
+              </View>
+            ) : <Button quiet title="Save to my board" onPress={() => setPick(true)} />
+          ) : <Button quiet title="Sign in to save" onPress={() => router.navigate('/profile')} />}
+          {msg ? <Text style={[s.msg, { color: t.text }]} accessibilityLiveRegion="polite">{msg}</Text> : null}
+        </View>
+      </ScrollView>
+    </BackBar>
+  );
+}
+
+const s = StyleSheet.create({
+  body: { padding: 18 },
+  brand: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
+  title: { fontFamily: Fonts.serif, fontSize: 26, marginTop: 4 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 8, marginBottom: 8 },
+  price: { fontSize: 20, fontWeight: '700' },
+  was: { fontSize: 15, textDecorationLine: 'line-through' },
+  meta: { fontSize: 14, marginBottom: 8 },
+  small: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 6 },
+  msg: { marginTop: 12, fontSize: 15 },
+});
