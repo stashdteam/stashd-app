@@ -17,7 +17,8 @@ export function SetupProfile() {
   const { session, profile, reloadProfile } = useAuth();
   const startCur = useCurrency();
   const local = (session?.user.email || '').split('@')[0];
-  const name0 = profile?.name && profile.name !== local ? profile.name : '';
+  const meta = (session?.user.user_metadata?.full_name || session?.user.user_metadata?.name || '') as string;
+  const name0 = profile?.name && profile.name !== local ? profile.name : meta;
   const [name, setName] = useState(name0);
   const [username, setUsername] = useState(suggestUsername(name0));
   const [edited, setEdited] = useState(false);

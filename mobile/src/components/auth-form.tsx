@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { Image } from 'expo-image';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Button, Field, Tabs2, type InputRef } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { WEBSITE } from '@/lib/config';
+import { appleAvailable, signInWithApple, signInWithGoogle } from '@/lib/oauth';
 import { supabase } from '@/lib/supabase';
 import { defaultCurrency, EMAIL_RE, friendly, pwChecks } from '@/lib/validate';
 
@@ -21,6 +24,17 @@ export function AuthForm() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<'' | 'signup' | 'reset'>('');
   const pwRef = useRef<InputRef>(null);
+  const [apple, setApple] = useState(false);
+  const [oauth, setOauth] = useState<'' | 'apple' | 'google'>('');
+
+  useEffect(() => { appleAvailable().then(setApple).catch(() => {}); }, []);
+
+  async function withProvider(p: 'apple' | 'google') {
+    setErr(''); setOauth(p);
+    const m = p === 'apple' ? await signInWithApple() : await signInWithGoogle();
+    setOauth('');
+    if (m) setErr(friendly(m));
+  }
 
   const up = mode === 'signup';
   const checks = pwChecks(pw, email);
@@ -84,6 +98,36 @@ export function AuthForm() {
     <View style={s.wrap}>
       <Text style={[s.tag, { color: t.muted }]}>Like it. Stash it. Buy it.</Text>
       <Tabs2<Mode> value={mode} options={[['signup', 'Create account'], ['signin', 'Sign in']]} onChange={(m) => { setMode(m); setErr(''); }} />
+      {apple ? (
+        <View style={s.apple}>
+          {oauth === 'apple' ? <ActivityIndicator color={t.text} /> : (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={up ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP : AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={t.mode === 'dark' ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={0}
+              style={s.appleBtn}
+              onPress={() => withProvider('apple')}
+            />
+          )}
+        </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        disabled={!!oauth}
+        onPress={() => withProvider('google')}
+        style={({ pressed }) => [s.google, { borderColor: t.text }, pressed && { opacity: 0.8 }]}>
+        {oauth === 'google' ? <ActivityIndicator color={t.text} /> : (
+          <>
+            <Image source={require('@/assets/images/google-g.png')} style={s.gLogo} accessible={false} />
+            <Text style={[s.googleText, { color: t.text }]}>{up ? 'Sign up with Google' : 'Sign in with Google'}</Text>
+          </>
+        )}
+      </Pressable>
+      <View style={s.or}>
+        <View style={[s.orLine, { backgroundColor: t.line }]} />
+        <Text style={[s.orText, { color: t.muted }]}>or with email</Text>
+        <View style={[s.orLine, { backgroundColor: t.line }]} />
+      </View>
       <Field
         label="Email"
         value={email}
@@ -127,6 +171,14 @@ export function AuthForm() {
 
 const s = StyleSheet.create({
   wrap: { paddingTop: 8 },
+  apple: { height: 50, justifyContent: 'center', marginTop: 18, marginBottom: 10 },
+  appleBtn: { width: '100%', height: 50 },
+  google: { height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: StyleSheet.hairlineWidth },
+  gLogo: { width: 18, height: 18 },
+  googleText: { fontSize: 17, fontWeight: '500' },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, marginBottom: 16 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  orText: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
   tag: { fontSize: 12, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', textAlign: 'center', marginBottom: 22 },
   h: { fontFamily: Fonts.serif, fontSize: 26, marginBottom: 10 },
   p: { fontSize: 15, lineHeight: 22, marginBottom: 18 },
