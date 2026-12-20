@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -17,6 +18,7 @@ import { useAuth, useCurrency } from '@/lib/auth';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { rememberBoard } from '@/lib/boards';
 import { money, percentOff, useHomeAmount, type Board, type Item } from '@/lib/data';
+import { itemLink, shareLink } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -93,6 +95,36 @@ export default function ItemScreen() {
     if (r.error) { setIt((cur) => (cur ? { ...cur, ...undo } : cur)); setErr(friendly(r.error)); } else setErr('');
   }
 
+  const mineItem = !!it && (!it.user_id || it.user_id === session?.user.id);
+  const [sharing, setSharing] = useState(false);
+
+  /** Make (or reuse) this item's link key, then open the share sheet. */
+  async function shareItem() {
+    if (!it) return;
+    setSharing(true);
+    let token = it.share_token;
+    try {
+      if (!token) {
+        token = Crypto.randomUUID();
+        const r = await supabase.from('items').update({ share_token: token }).eq('id', it.id);
+        if (r.error) throw r.error;
+        setIt((cur) => (cur ? { ...cur, share_token: token } : cur));
+      }
+    } catch (e) {
+      return setErr('Couldn\'t make a link. ' + friendly(e));
+    } finally {
+      setSharing(false);
+    }
+    await shareLink(itemLink({ id: it.id, share_token: token }), [it.brand, it.title].filter(Boolean).join(' · ') || 'Found on Stashd');
+  }
+
+  function stopSharing() {
+    Alert.alert('Stop sharing this item?', 'The link you sent will stop working. You can share it again any time (with a new link).', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Stop sharing', style: 'destructive', onPress: () => save({ share_token: null }) },
+    ]);
+  }
+
   async function remove() {
     Alert.alert('Delete this item?', 'It will be removed from your stash.', [
       { text: 'Cancel', style: 'cancel' },
@@ -114,6 +146,11 @@ export default function ItemScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back} hitSlop={8}>
           <Text style={[s.backText, { color: t.text }]}>‹</Text>
         </Pressable>
+        {it && mineItem ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Share this item" onPress={shareItem} disabled={sharing} style={s.shareBtn} hitSlop={6}>
+            {sharing ? <ActivityIndicator color={t.accent} /> : <><Icon name="share" size={17} color={t.accent} /><Text style={[s.refreshText, { color: t.accent }]}>Share</Text></>}
+          </Pressable>
+        ) : null}
       </View>
       {!it ? (
         err ? <Text style={[s.err, { padding: 18 }]}>{err}</Text> : <ActivityIndicator style={{ marginTop: 48 }} color={t.accent} />
@@ -207,6 +244,15 @@ export default function ItemScreen() {
               {err ? <Text style={s.err}>{err}</Text> : null}
               <Button title={checking ? 'Checking the latest price…' : it.bought ? 'Move back to To buy' : 'Mark as bought'} busy={checking} onPress={toggleBought} />
               {it.url ? <Button title="Open store page" quiet onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
+              {it.share_token && mineItem ? (
+                <View style={[s.linkRow, { borderColor: t.line }]}>
+                  <Icon name="link" size={16} color={t.muted} />
+                  <Text style={[s.linkText, { color: t.muted }]}>Link is on. Anyone with it can see this item, but not your note.</Text>
+                  <Pressable accessibilityRole="button" onPress={stopSharing} style={s.linkBtn} hitSlop={6}>
+                    <Text style={[s.refreshText, { color: t.accent }]}>Stop</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {history.length ? (
                 <View style={[s.history, { borderTopColor: t.line }]}>
                   <Text style={[s.small, { color: t.muted }]}>Price history</Text>
@@ -232,7 +278,11 @@ export default function ItemScreen() {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   cover: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
-  top: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
+  top: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth },
+  shareBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: 16, justifyContent: 'center' },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, marginTop: 14, paddingLeft: 2 },
+  linkText: { flex: 1, fontSize: 13, lineHeight: 18, paddingVertical: 10 },
+  linkBtn: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   back: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 32, lineHeight: 34 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 10 },

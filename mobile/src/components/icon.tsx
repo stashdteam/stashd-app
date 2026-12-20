@@ -13,6 +13,9 @@ const ICONS = {
   check: { ios: 'checkmark', android: 'check' },
   circle: { ios: 'circle', android: 'radio_button_unchecked' },
   down: { ios: 'arrow.down', android: 'arrow_downward' },
+  camera: { ios: 'camera', android: 'add_a_photo' },
+  share: { ios: 'square.and.arrow.up', android: 'share' },
+  link: { ios: 'link', android: 'link' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

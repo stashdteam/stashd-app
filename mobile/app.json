@@ -70,7 +70,15 @@
           "color": "#7A1F2E"
         }
       ],
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Stashd uses a photo you pick to show a product you add yourself.",
+          "cameraPermission": "Stashd uses the camera to photograph a product you want to stash.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

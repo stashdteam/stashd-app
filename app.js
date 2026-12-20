@@ -711,7 +711,7 @@
   function bindBoardChips(root, it, onChange) {
     root.querySelectorAll('[data-pick-board]').forEach(function (c) {
       c.onclick = function () {
-        it.board_id = it.board_id === c.dataset.pickBoard ? null : c.dataset.pickBoard;
+        it.board_id = c.dataset.pickBoard;   // every item sits on a board, so tapping the current one keeps it
         root.querySelectorAll('[data-pick-board]').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.pickBoard === it.board_id); });
         onChange();
       };
@@ -969,7 +969,10 @@
     var s = sheet('<h2>Add a link</h2><p class="muted" style="margin-bottom:1rem">Paste a product link from any store or ad.</p>' +
       '<form id="addForm" novalidate><label class="field"><span>Link</span><input type="url" name="url" inputmode="url" autocomplete="off" placeholder="https://…" required></label>' +
       '<p class="err" id="addErr"></p><div class="row">' + (canPaste ? '<button class="btn" type="button" id="pasteBtn">Paste</button>' : '') + '<button class="btn primary" type="submit">Next</button></div></form>' +
+      '<div class="orline"><span>No link?</span></div>' +
+      '<button class="manualcard" type="button" id="manualBtn"><span class="sico">' + CAMERA_SVG + '</span><span><b>Add it yourself</b><small>Snap or pick a photo, then add the name and price. Great for things you saw in a shop.</small></span></button>' +
       '<div class="stack"><button class="link" type="button" id="setupBtn">Set up Share to Stashd</button></div>');
+    s.querySelector('#manualBtn').onclick = function () { openSave('', null, null, true); };
     var input = s.querySelector('input[name=url]');
     setTimeout(function () { input.focus(); }, 60);
     s.querySelector('#addForm').onsubmit = function (e) {
@@ -986,14 +989,16 @@
   }
 
   // url: link to save. pre: details from the Safari Shortcut. src: an existing item to copy (no reading needed).
-  async function openSave(url, pre, src) {
-    var dupe = db.items.find(function (i) { return i.url === url; });
+  // manual: no link, the person adds a photo and the details themselves.
+  async function openSave(url, pre, src, manual) {
+    var dupe = !manual && db.items.find(function (i) { return i.url === url; });
     var it = {
       id: uid(), user_id: user.id, board_id: ['owner', 'editor'].indexOf(roleOf(ui.board)) >= 0 ? ui.board : (db.boards[0] ? db.boards[0].id : null),
-      url: url, title: '', brand: hostBrand(url), image_url: '', price: null, was_price: null, currency: myCurrency(),
+      url: url || null, title: '', brand: manual ? '' : hostBrand(url), image_url: '', price: null, was_price: null, currency: myCurrency(),
       size: '', note: '', sold_out: false, bought: false, created_at: '', sizes: []
     };
-    var s = sheet('<h2>' + (src ? 'Save to my stash' : 'Save to Stashd') + '</h2><div id="prev">' + previewHtml(it) + '</div><div id="saveBody"><p class="loading muted">Reading the link…</p></div>');
+    var s = sheet('<h2>' + (manual ? 'Add it yourself' : src ? 'Save to my stash' : 'Save to Stashd') + '</h2><div id="prev">' + previewHtml(it) + '</div><div id="saveBody"><p class="loading muted">Reading the link…</p></div>');
+    if (manual) return manualForm(s, it);
     var info = src ? { ok: true, copied: true, title: src.title, brand: src.brand, image_url: src.image_url, images: src.images || [], price: src.price, was_price: src.was_price, currency: src.currency, sold_out: src.sold_out, sizes: src.sizes || [] } : fromShortcut(pre);
     if (!src && (!info || !info.ok || info.price == null)) {     // nothing (or no price) from the Shortcut: try the reader too
       var more = await readLink(url).catch(function () { return { ok: false }; });
@@ -1032,6 +1037,7 @@
     priceSync = bindPrice(body, it, refresh);
     body.querySelector('#stashBtn').onclick = async function () {
       var btn = this;
+      if (!it.board_id) { toast('Pick a board for it first.'); return; }
       if (!it.title) it.title = it.brand ? it.brand + ' item' : 'Untitled item';
       it.created_at = new Date().toISOString();
       btn.disabled = true; btn.textContent = 'Stashing…';
@@ -1043,6 +1049,50 @@
       if (location.search) history.replaceState(null, '', location.pathname);
       closeSheet(); ui.tab = 'tobuy'; if (it.board_id && roleOf(it.board_id) === 'editor') ui.board = it.board_id; renderHome();
       toast('Saved' + (it.board_id ? ' to ' + boardName(it.board_id) : '') + ' · just now');
+    };
+  }
+
+  // "Add it yourself": photo first, then name (needed), store, price, link, board and note.
+  function manualForm(s, it) {
+    var prev = s.querySelector('#prev'), body = s.querySelector('#saveBody');
+    body.innerHTML =
+      '<label class="photopick"><input type="file" accept="image/*" data-photo><span class="sico">' + CAMERA_SVG + '</span><span id="photoLabel">Add a photo</span></label>' +
+      '<label class="field"><span>Name (needed)</span><input type="text" data-f="title" maxlength="140" placeholder="e.g. Linen shirt in sand" autocomplete="off"></label>' +
+      '<p class="err" id="nameErr" role="alert"></p>' +
+      '<label class="field"><span>Store (optional)</span><input type="text" data-f="brand" maxlength="60" placeholder="e.g. Zara" autocomplete="off"></label>' +
+      priceHtml(it) +
+      '<label class="field"><span>Link (optional)</span><input type="url" data-f="url" inputmode="url" placeholder="https://…" autocomplete="off"></label>' +
+      '<h3>Board</h3>' + boardChips(it) +
+      '<label class="field" style="margin-top:1rem"><span>Note (optional)</span><textarea data-f="note" maxlength="300" placeholder="Size, colour, who it\'s for…"></textarea></label>' +
+      '<div class="stack"><button class="btn primary block" type="button" id="stashBtn">Stash it</button></div>';
+    var priceSync = null;
+    var refresh = function (f) {
+      if (f !== 'note') prev.innerHTML = previewHtml(it);
+      if (f === 'image_url') s.querySelector('#photoLabel').textContent = 'Change photo';
+      if (f === 'title' && it.title) s.querySelector('#nameErr').textContent = '';
+      if (priceSync) priceSync(f);
+    };
+    bindBoardChips(body, it, refresh); bindFields(body, it, refresh);
+    priceSync = bindPrice(body, it, refresh);
+    body.querySelector('#stashBtn').onclick = async function () {
+      var btn = this;
+      if (!it.title) {
+        s.querySelector('#nameErr').textContent = 'Give it a name so you can find it later.';
+        body.querySelector('[data-f=title]').focus(); return;
+      }
+      if (it.url && !safeLink(it.url)) { toast('That link doesn\'t look right. Fix it or leave it empty.'); return; }
+      if (!it.board_id) { toast('Pick a board for it first.'); return; }
+      it.url = it.url || null;
+      it.images = it.image_url ? [it.image_url] : [];
+      it.created_at = new Date().toISOString();
+      btn.disabled = true; btn.textContent = 'Stashing…';
+      if (it.price == null) it.currency = null;
+      else if (!it.currency || it.currency === user.currency) { it.home_price = it.price; it.home_currency = user.currency; }
+      db.items.push(it);
+      if (!(await api.saveItem(it))) { db.items.pop(); btn.disabled = false; btn.textContent = 'Stash it'; return; }
+      if (it.board_id && cache[it.board_id]) cache[it.board_id].unshift(it);
+      closeSheet(); ui.tab = 'tobuy'; if (roleOf(it.board_id) === 'editor') ui.board = it.board_id; renderHome();
+      toast('Saved to ' + boardName(it.board_id));
     };
   }
 
@@ -1063,6 +1113,7 @@
       '</div>' +
       priceHtml(it) +
       (CLOUD && safeLink(it.url) ? '<div class="refresh"><button class="btn small" type="button" id="refreshBtn">↻ Refresh price</button><small class="muted" id="checkedAt"></small></div><div id="history"></div>' : '') +
+      (CLOUD && mine ? '<div class="ishare"><button class="btn small" type="button" id="shareItem">' + SHARE_SVG + 'Share item</button><div id="shareState"></div></div>' : '') +
       (mine ? '<h3>Board <span class="muted small">· tap one to move it</span></h3>' + boardChips(it) : '') +
       '<div class="stack" style="margin-top:.6rem"><button class="btn block" type="button" id="copyBtn">Copy to another board</button></div>' +
       sizeHtml(it) +
@@ -1101,6 +1152,32 @@
     bindBoardChips(s, it, function () { change0('board'); toast(it.board_id ? 'Moved to ' + boardName(it.board_id) : 'Removed from the board'); });
     bindSize(s, it, change); bindFields(s, it, change);
     priceSync = bindPrice(s, it, change0);
+    var shb = s.querySelector('#shareItem');
+    function paintShare() {
+      var st = s.querySelector('#shareState'); if (!st) return;
+      st.innerHTML = it.share_token ? '<p class="muted small">' + LINK_SVG + ' Link is on. Anyone with it can see this item, but not your note. <button class="link" type="button" id="stopShare">Stop sharing</button></p>' : '';
+      var sp = st.querySelector('#stopShare');
+      if (sp) sp.onclick = async function () {
+        if (!(await askConfirm('Stop sharing this item? The link you sent will stop working.', 'Stop sharing'))) return;
+        var r = await sb.from('items').update({ share_token: null }).eq('id', it.id);
+        if (r.error) return toast(friendly(r.error));
+        it.share_token = null; paintShare(); toast('Link turned off');
+      };
+    }
+    if (shb) {
+      paintShare();
+      shb.onclick = async function () {
+        if (!it.share_token) {
+          var tok = uid();
+          shb.disabled = true;
+          var r = await sb.from('items').update({ share_token: tok }).eq('id', it.id);
+          shb.disabled = false;
+          if (r.error) return toast('Couldn\'t make a link. ' + friendly(r.error));
+          it.share_token = tok; paintShare();
+        }
+        shareLink(itemLink(it), [it.brand, it.title].filter(Boolean).join(' · ') || 'Found on Stashd');
+      };
+    }
     s.querySelector('#copyBtn').onclick = function () { pickBoard('Copy to…', it.board_id, function (bid) { copyItem(it, bid); }); };
     s.querySelector('#soldSw').onchange = function (e) { it.sold_out = e.target.checked; change(); };
     var bs = s.querySelector('#budgetSw'); if (bs) bs.onchange = function (e) { it.in_budget = e.target.checked; change(); toast(it.in_budget ? 'Counted in your budget' : 'Left out of your budget'); };
@@ -1314,6 +1391,7 @@
   function sharedBoard(bid) { return (db.shared || []).find(function (b) { return b.id === bid; }); }
   function canEditItem(it) { return it.user_id === user.id || ['owner', 'editor'].indexOf(roleOf(it.board_id)) >= 0; }
   function boardLink(b) { return base() + '?b=' + b.id + (b.visibility !== 'public' && b.link_token ? '&k=' + b.link_token : ''); }
+  function itemLink(it) { return base() + '?i=' + it.id + (it.share_token ? '&k=' + it.share_token : ''); }
   function shareLink(url, title) {
     if (navigator.share) return navigator.share({ title: title, url: url }).catch(function () {});
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('Link copied'); })
@@ -1342,6 +1420,7 @@
     if (CLOUD && p.get('explore')) return renderExplore();
     if (CLOUD && p.get('u')) return renderProfile(p.get('u'));
     if (CLOUD && p.get('b')) return renderBoardPage(p.get('b'), p.get('k'));
+    if (CLOUD && p.get('i')) return renderItemPage(p.get('i'), p.get('k'));
     if (user) return renderHome();
     renderAuth();
   }
@@ -1463,6 +1542,41 @@
     app.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { var it = items.find(function (i) { return i.id === c.dataset.id; }); if (it) openItemView(it); }; });
   }
 
+  // ?i=<item>&k=<key>: one shared item, readable without an account (no note).
+  async function renderItemPage(iid, key) {
+    if (user && db.items.some(function (i) { return i.id === iid; })) {   // my own item: open it in my stash
+      history.replaceState(null, '', location.pathname); renderHome(); openItem(iid); return;
+    }
+    var tabs = user ? tabbarHtml('') : '';
+    function fin() { bindTopbar(); if (user) bindTabbar(); }
+    app.innerHTML = '<div class="home has-tabs">' + topbar() + '<p class="loading muted">Loading…</p></div>' + tabs; fin();
+    var r = await sb.rpc('shared_item', { iid: iid, k: key || null });
+    if (r.error || !r.data) {
+      app.innerHTML = '<div class="home">' + topbar() + '<div class="empty"><h2>This link doesn\'t work anymore</h2><p>The owner may have stopped sharing it. Ask them for a new link.</p>' +
+        (user ? '' : '<button class="btn primary" type="button" id="toAuth">Sign up to start your own stash</button>') + '</div></div>' + tabs;
+      fin(); var ta = document.getElementById('toAuth'); if (ta) ta.onclick = function () { renderAuth('signup'); };
+      return;
+    }
+    var it = r.data.item, owner = r.data.owner || {}, board = r.data.board;
+    document.title = (it.title || 'Item') + ' · Stashd';
+    app.innerHTML = '<div class="home has-tabs">' + topbar() + '<article class="ipage">' + heroHtml(it, 'pHero') +
+      '<div class="ibody"><p class="muted small">' + (owner.username ? 'Stashed by <button class="link" type="button" id="ownerLink">@' + esc(owner.username) + '</button>' : 'Shared on Stashd') +
+        (board ? ' · <button class="link" type="button" id="boardLink">' + esc(board.name) + '</button>' : '') + '</p>' +
+      (it.brand ? '<p class="brand muted">' + esc(it.brand) + '</p>' : '') + '<h2>' + esc(it.title || 'Untitled item') + '</h2>' +
+      (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : '') + '</div>' : '') +
+      convLine(it) + (it.sold_out ? '<p class="muted">Sold out right now</p>' : '') +
+      '<div class="stack">' + (safeLink(it.url) ? '<a class="btn primary block" href="' + esc(safeLink(it.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a>' : '') +
+      (user ? '<button class="btn block" type="button" id="copyToMine">Save to my board</button>' : '<button class="btn block" type="button" id="joinI">Sign up to save it</button>') +
+      '<button class="btn block" type="button" id="shareI">' + SHARE_SVG + 'Share</button></div></div></article></div>' + tabs;
+    fin();
+    bindGallery(document.getElementById('pHero'));
+    var ol = document.getElementById('ownerLink'); if (ol) ol.onclick = function () { nav({ u: owner.username }); };
+    var bl = document.getElementById('boardLink'); if (bl) bl.onclick = function () { nav({ b: board.id }); };
+    var c = document.getElementById('copyToMine'); if (c) c.onclick = function () { pickBoard('Save to…', null, function (bid) { copyItem(it, bid); }); };
+    var j = document.getElementById('joinI'); if (j) j.onclick = function () { renderAuth('signup'); };
+    document.getElementById('shareI').onclick = function () { shareLink(location.href, (it.title || 'This') + ' on Stashd'); };
+  }
+
   function openItemView(it) {
     var img = safeImg(it.image_url);
     var s = sheet(heroHtml(it, 'vHero') +
@@ -1490,6 +1604,7 @@
   var SEARCH_SVG = svg('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>');
   var SHARE_SVG = svg('<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>');
   var MORE_SVG = svg('<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>');
+  var CAMERA_SVG = svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>');
   var LINK_SVG = svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>');
   var CHAT_SVG = svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/>');
   var GEAR_SVG = svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 1.6);

@@ -137,6 +137,11 @@ export function boardLink(b: { id: string; visibility?: string; link_token?: str
   return `${WEBSITE}?b=${b.id}${b.visibility !== 'public' && b.link_token ? '&k=' + b.link_token : ''}`;
 }
 
+/** Link to one item. Items on public boards open without a key, but the key always works. */
+export function itemLink(it: { id: string; share_token?: string | null }) {
+  return `${WEBSITE}?i=${it.id}${it.share_token ? '&k=' + it.share_token : ''}`;
+}
+
 /** Opens the phone's share sheet with a link. */
 export async function shareLink(url: string, title: string) {
   try { await Share.share(Platform.OS === 'ios' ? { url, message: title } : { message: `${title}\n${url}`, title }); } catch { /* closed */ }

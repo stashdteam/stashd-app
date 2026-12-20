@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BoardPicker } from '@/components/board-picker';
 import { Chips } from '@/components/chips';
+import { Icon } from '@/components/icon';
 import { usePageReader, usePageReaderCancel } from '@/components/page-reader';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Field } from '@/components/ui';
@@ -14,6 +15,7 @@ import { useAuth, useCurrency } from '@/lib/auth';
 import { boardFor, defaultBoard, FIRST_BOARD_NAME, lastBoard, NEW_BOARD, rememberBoard } from '@/lib/boards';
 import { money, type Board } from '@/lib/data';
 import { takePending } from '@/lib/pending';
+import { choosePhoto, uploadPhoto } from '@/lib/photo';
 import { convert } from '@/lib/rates';
 import { currencyFromHost, findUrl, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
@@ -58,6 +60,13 @@ function AddForm({ uid }: { uid: string }) {
   const [newBoard, setNewBoard] = useState(FIRST_BOARD_NAME);
   const [approx, setApprox] = useState<number | null>(null);
   const [busy, setBusy] = useState<'' | 'read' | 'save'>('');
+  const [manual, setManual] = useState(false);
+  const [brand, setBrand] = useState('');
+  const [link, setLink] = useState('');
+  const [note, setNote] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [nameErr, setNameErr] = useState('');
+  const [hint, setHint] = useState('');
   const [err, setErr] = useState('');
 
   // A link shared from another app (share menu) is read straight away.
@@ -98,6 +107,7 @@ function AddForm({ uid }: { uid: string }) {
 
   function reset() {
     setText(''); setUrl(''); setP(null); setTitle(''); setPrice(''); setErr(''); setNewBoard(FIRST_BOARD_NAME);
+    setManual(false); setBrand(''); setLink(''); setNote(''); setPhoto(''); setNameErr(''); setHint('');
   }
 
   async function read(given?: string, shared = '') {
@@ -126,21 +136,33 @@ function AddForm({ uid }: { uid: string }) {
     setTitle(r.title || titleFromText(shared || text, u));
     setPrice(r.price != null ? String(r.price) : '');
     setCurrency(cur);
-    if (!r.ok) setErr('Couldn\'t read this page. Add the name and price yourself.');
-    else if (r.price == null) setErr('No price found on this page. Add it yourself.');
+    if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
+    else if (r.price == null) setHint('No price found on this page. Add it below.');
+    else setHint('');
+  }
+
+  /** No link: start an empty item with my currency. */
+  function startManual() {
+    reset(); setManual(true); setCurrency(mine);
+    setP({ ok: true, title: '', brand: '', image_url: '', images: [], price: null, was_price: null, currency: mine, sold_out: false, sizes: [] });
   }
 
   async function save() {
-    setErr('');
+    setErr(''); setNameErr('');
+    if (manual && !title.trim()) { setNameErr('Give it a name so you can find it later.'); return setErr('Add a name to stash it.'); }
+    const typedLink = manual && link.trim() ? findUrl(link) : '';
+    if (manual && link.trim() && !typedLink) return setErr('That link doesn\'t look right. Check it, or leave it empty.');
     const n = price.trim() ? Number(price.replace(/[^\d.]/g, '')) : null;
     if (price.trim() && (n == null || Number.isNaN(n))) return setErr('Price should be a number.');
     setBusy('save');
     try {
       const boardId = await boardFor(uid, board, newBoard);
+      const image = photo ? await uploadPhoto(uid, photo).catch(() => { throw new Error('Couldn\'t upload the photo. Check your connection and try again.'); }) : p?.image_url || null;
       const home = n != null && currency !== mine ? await convert(n, currency, mine) : null;
       const r = await supabase.from('items').insert({
-        user_id: uid, board_id: boardId, url, title: title.trim() || null, brand: p?.brand || null,
-        image_url: p?.image_url || null, images: p?.images || [], price: n,
+        user_id: uid, board_id: boardId, url: manual ? typedLink || null : url, title: title.trim() || null,
+        brand: (manual ? brand.trim() : p?.brand) || null, note: note.trim() || null,
+        image_url: image, images: photo ? [image] : p?.images || [], price: n,
         was_price: p?.was_price ?? null, currency: n != null ? currency : null,
         home_price: home, home_currency: home != null ? mine : null,
         sold_out: !!p?.sold_out, sizes: p?.sizes || [],
@@ -178,31 +200,64 @@ function AddForm({ uid }: { uid: string }) {
               />
               {err ? <Text style={s.err}>{err}</Text> : null}
               <Button title={busy === 'read' ? 'Reading…' : 'Read link'} busy={busy === 'read'} onPress={() => read()} />
+              {busy === 'read' ? <Text style={[s.help, { color: t.muted }]}>Reading the page. Some stores take a few seconds.</Text> : null}
+              <View style={s.or}>
+                <View style={[s.orLine, { backgroundColor: t.line }]} />
+                <Text style={[s.small, { color: t.muted, marginBottom: 0 }]}>No link?</Text>
+                <View style={[s.orLine, { backgroundColor: t.line }]} />
+              </View>
+              <Pressable accessibilityRole="button" onPress={startManual} disabled={busy === 'read'} style={({ pressed }) => [s.manualCard, { borderColor: t.line, backgroundColor: t.surface }, pressed && { opacity: 0.8 }]}>
+                <Icon name="camera" size={24} color={t.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.manualTitle, { color: t.text }]}>Add it yourself</Text>
+                  <Text style={[s.help, { color: t.muted, marginTop: 2 }]}>Snap or pick a photo, then add the name and price. Great for things you saw in a shop.</Text>
+                </View>
+              </Pressable>
             </>
           ) : (
             <>
               <View style={s.preview}>
-                <View style={[s.ph, { backgroundColor: t.surface }]}>
-                  {p.image_url ? <Image source={{ uri: p.image_url }} style={s.img} contentFit="cover" /> : null}
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={photo || p.image_url ? 'Change photo' : 'Add a photo'}
+                  onPress={() => choosePhoto(setPhoto, setErr, !!(photo || p.image_url))}
+                  style={[s.ph, { backgroundColor: t.surface, borderColor: t.accent }, !(photo || p.image_url) && s.phEmpty]}>
+                  {photo || p.image_url ? (
+                    <>
+                      <Image source={{ uri: photo || p.image_url }} style={s.img} contentFit="cover" />
+                      <View style={s.phBadge}><Text style={s.phBadgeText}>Change</Text></View>
+                    </>
+                  ) : (
+                    <View style={s.phInner}>
+                      <Icon name="camera" size={22} color={t.accent} />
+                      <Text style={[s.phText, { color: t.accent }]}>Add photo</Text>
+                    </View>
+                  )}
+                </Pressable>
                 <View style={{ flex: 1, gap: 4 }}>
-                  {p.brand ? <Text style={[s.brand, { color: t.muted }]}>{p.brand}</Text> : null}
-                  <Text numberOfLines={3} style={[s.title, { color: t.text }]}>{title || 'New item'}</Text>
+                  {manual ? <Text style={[s.small, { color: t.muted }]}>Add it yourself</Text> : null}
+                  {(manual ? brand : p.brand) ? <Text style={[s.brand, { color: t.muted }]}>{manual ? brand : p.brand}</Text> : null}
+                  <Text numberOfLines={3} style={[s.title, { color: title ? t.text : t.muted }]}>{title || (manual ? 'Name it below' : 'New item')}</Text>
                   {price ? <Text style={[s.price, { color: t.text }]}>{money(Number(price), currency)}</Text> : null}
                   {approx != null ? <Text style={[s.approx, { color: t.muted }]}>≈ {money(approx, mine, true)}</Text> : null}
                   {p.sold_out ? <Text style={[s.brand, { color: t.rose }]}>Sold out</Text> : null}
                 </View>
               </View>
-              {err ? <Text style={s.err}>{err}</Text> : null}
-              <Field label="Name" value={title} onChangeText={setTitle} />
-              <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
+              {hint ? <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{hint}</Text> : null}
+              <Field label={manual ? 'Name (needed)' : 'Name'} value={title} onChangeText={(v) => { setTitle(v); if (v.trim()) setNameErr(''); }} error={nameErr} placeholder={manual ? 'e.g. Linen shirt in sand' : undefined} maxLength={140} returnKeyType="next" />
+              {manual ? <Field label="Store (optional)" value={brand} onChangeText={setBrand} placeholder="e.g. Zara" maxLength={60} autoCapitalize="words" /> : null}
+              <Field label={manual ? 'Price (optional)' : 'Price'} value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
               <Text style={[s.small, { color: t.muted }]}>Currency</Text>
               <Chips
                 items={Array.from(new Set([currency, ...CURRENCIES])).map((c) => ({ id: c, label: c }))}
                 value={currency}
                 onChange={setCurrency}
               />
-              <View style={{ height: 16 }} />
+              {manual ? (
+                <View style={{ marginTop: 16 }}>
+                  <Field label="Link (optional)" value={link} onChangeText={setLink} placeholder="https://" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+                </View>
+              ) : <View style={{ height: 16 }} />}
               <BoardPicker
                 boards={boards.map((b) => ({ id: b.id, label: b.name, dashed: (b as Board & { shared?: boolean }).shared }))}
                 value={board}
@@ -211,7 +266,9 @@ function AddForm({ uid }: { uid: string }) {
                 onNewName={setNewBoard}
               />
               <View style={{ height: 16 }} />
-              <Button title="Stash it" busy={busy === 'save'} onPress={save} />
+              <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={300} placeholder="Size, colour, who it's for…" />
+              {err ? <Text style={s.err} accessibilityLiveRegion="polite">{err}</Text> : null}
+              <Button title={busy === 'save' ? (photo ? 'Uploading photo…' : 'Stashing…') : 'Stash it'} busy={busy === 'save'} onPress={save} />
               <Button title="Cancel" quiet onPress={reset} />
             </>
           )}
@@ -226,7 +283,18 @@ const s = StyleSheet.create({
   p: { fontSize: 15, lineHeight: 21, marginBottom: 18 },
   err: { color: '#B3261E', fontSize: 14, marginBottom: 10 },
   preview: { flexDirection: 'row', gap: 14, marginBottom: 20 },
-  ph: { width: 96, aspectRatio: 3 / 4, overflow: 'hidden' },
+  ph: { width: 108, aspectRatio: 3 / 4, overflow: 'hidden' },
+  phEmpty: { borderWidth: 1, borderStyle: 'dashed' },
+  phInner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  phText: { fontSize: 11, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
+  phBadge: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(58,17,24,0.72)', alignItems: 'center' },
+  phBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
+  help: { fontSize: 13, lineHeight: 18 },
+  hint: { fontSize: 14, lineHeight: 20, padding: 12, marginBottom: 14 },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 28, marginBottom: 14 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  manualCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, minHeight: 72, borderWidth: StyleSheet.hairlineWidth },
+  manualTitle: { fontFamily: Fonts.serif, fontSize: 19 },
   img: { width: '100%', height: '100%' },
   brand: { fontSize: 10, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
   title: { fontFamily: Fonts.serif, fontSize: 18, lineHeight: 23 },

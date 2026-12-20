@@ -279,3 +279,31 @@ textarea:focus-visible{outline:none!important;border-color:var(--accent)}
 .wm.small{display:inline-flex;align-items:center;min-height:44px}
 .wm.small .lg{height:1.3rem}
 .auth .wm .lg{height:2.5rem;margin:0 auto}
+/* Add it yourself (no link) */
+.orline{display:flex;align-items:center;gap:.8rem;margin:1.6rem 0 .9rem;color:var(--muted);font-size:.6875rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.orline::before,.orline::after{content:"";flex:1;height:1px;background:var(--line)}
+.manualcard{display:flex;align-items:center;gap:.9rem;width:100%;min-height:4.5rem;padding:1rem;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:0;color:var(--ink);cursor:pointer}
+.manualcard:hover{border-color:var(--ink)}
+.manualcard:focus-visible,.photopick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.manualcard .sico{flex:none;width:2.75rem;height:2.75rem;border-radius:0;background:transparent;border:1px solid var(--line);color:var(--accent)}
+.manualcard b{display:block;font-family:var(--serif);font-size:1.15rem;font-weight:500}
+.manualcard small{display:block;color:var(--muted);font-size:.8125rem;line-height:1.35;margin-top:.15rem}
+.photopick{position:relative;display:flex;align-items:center;justify-content:center;gap:.6rem;min-height:3.25rem;margin:.2rem 0 1rem;border:1px dashed var(--accent);color:var(--accent);font-size:.75rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+.photopick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.photopick .sico{width:auto;height:auto;border:0;background:transparent}
+#nameErr:empty{display:none}
+/* Share one item */
+.ishare{margin:.9rem 0 .2rem}
+.ishare .btn{display:inline-flex;align-items:center;gap:.45rem}
+.ishare .btn svg{width:18px;height:18px}
+.ishare p{margin-top:.6rem;line-height:1.45}
+.ishare p svg{width:15px;height:15px;vertical-align:-2px;margin-right:.3rem}
+.ishare .link{min-height:44px;display:inline-flex;align-items:center}
+/* Shared item page (?i=) */
+.ipage{max-width:34rem;margin:0 auto;padding-bottom:6rem}
+.ipage .hero-img{margin:0 0 1rem;border-radius:0}
+.ipage .ibody{padding:0 1.25rem}
+.ipage .ibody h2{font-family:var(--serif);font-weight:500;font-size:1.6rem;margin:.2rem 0 .4rem}
+.ipage .stack .btn{display:flex;align-items:center;justify-content:center;gap:.45rem}
+.ipage .stack .btn svg{width:18px;height:18px}
+.ipage .stack{display:grid;gap:.6rem;margin-top:1.4rem}
