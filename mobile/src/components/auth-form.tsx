@@ -144,7 +144,7 @@ export function AuthForm() {
         label="Password"
         value={pw}
         onChangeText={setPw}
-        secureTextEntry
+        password
         autoComplete={up ? 'new-password' : 'current-password'}
         textContentType={up ? 'newPassword' : 'password'}
         returnKeyType="go"

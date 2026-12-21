@@ -1,21 +1,38 @@
-import type { ComponentRef, Ref } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 
 /** Small uppercase label + text field with a hairline underneath. */
 export type InputRef = ComponentRef<typeof TextInput>;
-export function Field({ label, error, style, ref, ...rest }: TextInputProps & { label: string; error?: string; ref?: Ref<InputRef> }) {
+export function Field({ label, error, style, ref, password, ...rest }: TextInputProps & { label: string; error?: string; ref?: Ref<InputRef>; password?: boolean }) {
   const t = useTheme();
+  const [shown, setShown] = useState(false);
+  const input = (
+    <TextInput
+      ref={ref}
+      placeholderTextColor={t.muted}
+      style={[s.input, { color: t.text, borderBottomColor: error ? '#B3261E' : t.line }, password && s.inputFlex, style]}
+      {...rest}
+      secureTextEntry={password ? !shown : rest.secureTextEntry}
+    />
+  );
   return (
     <View style={s.field}>
       <Text style={[s.label, { color: t.muted }]}>{label}</Text>
-      <TextInput
-        ref={ref}
-        placeholderTextColor={t.muted}
-        style={[s.input, { color: t.text, borderBottomColor: error ? '#B3261E' : t.line }, style]}
-        {...rest}
-      />
+      {password ? (
+        <View style={[s.pwRow, { borderBottomColor: error ? '#B3261E' : t.line }]}>
+          {input}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+            onPress={() => setShown((v) => !v)}
+            style={s.show}
+            hitSlop={6}>
+            <Text style={[s.showText, { color: t.accent }]}>{shown ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        </View>
+      ) : input}
       {error ? <Text style={s.error}>{error}</Text> : null}
     </View>
   );
@@ -69,6 +86,10 @@ const s = StyleSheet.create({
   field: { marginBottom: 18 },
   label: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 2 },
   input: { fontSize: 16, minHeight: 44, borderBottomWidth: 1, paddingVertical: 8 },
+  pwRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1 },
+  inputFlex: { flex: 1, borderBottomWidth: 0 },
+  show: { minHeight: 44, minWidth: 56, alignItems: 'flex-end', justifyContent: 'center' },
+  showText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
   error: { color: '#B3261E', fontSize: 13, marginTop: 4 },
   btn: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, marginTop: 6 },
   btnText: { fontSize: 13, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase' },

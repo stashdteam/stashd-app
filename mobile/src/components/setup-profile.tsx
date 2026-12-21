@@ -69,8 +69,8 @@ export function SetupProfile() {
           />
           <Text style={[s.help, { color: unOk ? t.text : t.muted }]}>{unOk ? unOk : 'Letters, numbers, dots and underscores.'}</Text>
           <Text style={[s.label, { color: t.muted }]}>Your currency</Text>
-          <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" />
-          <Text style={[s.help, { color: t.muted, marginBottom: 22 }]}>Totals and budgets use this. Other currencies are converted to it.</Text>
+          <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" wrap />
+          <Text style={[s.help, { color: t.muted, marginTop: 8, marginBottom: 24 }]}>Totals and budgets use this. Other currencies are converted to it.</Text>
           <Button title="Continue" onPress={save} busy={busy} />
           <View style={{ height: 12 }} />
           <Button title="Sign out" quiet onPress={() => supabase.auth.signOut()} />

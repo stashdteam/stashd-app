@@ -621,12 +621,18 @@
   }
 
   function openNewPassword() {
-    var s = sheet('<h2>Set a new password</h2><form id="pwForm" novalidate><label class="field"><span>New password</span><input type="password" name="pw" minlength="6" autocomplete="new-password" required></label>' +
+    var s = sheet('<h2>Set a new password</h2><form id="pwForm" novalidate><label class="field"><span>New password</span><span class="pw"><input type="password" name="pw" minlength="8" maxlength="72" autocomplete="new-password" required>' +
+      '<button type="button" class="show" aria-label="Show password" aria-pressed="false">Show</button></span></label>' +
       '<p class="err" id="pwErr"></p><button class="btn primary block" type="submit">Save password</button></form>');
+    var sh = s.querySelector('.show'), pin = s.querySelector('[name=pw]');
+    sh.onclick = function () {
+      var on = pin.type === 'password'; pin.type = on ? 'text' : 'password';
+      sh.textContent = on ? 'Hide' : 'Show'; sh.setAttribute('aria-pressed', on); sh.setAttribute('aria-label', on ? 'Hide password' : 'Show password');
+    };
     s.querySelector('#pwForm').onsubmit = async function (e) {
       e.preventDefault();
-      var pw = s.querySelector('[name=pw]').value;
-      if (pw.length < 6) return (s.querySelector('#pwErr').textContent = 'Use at least 6 characters.');
+      var pw = pin.value;
+      if (pw.length < 8 || pw.length > 72 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return (s.querySelector('#pwErr').textContent = 'Use 8 to 72 characters, with letters and a number.');
       var r = await sb.auth.updateUser({ password: pw });
       if (r.error) return (s.querySelector('#pwErr').textContent = friendly(r.error));
       closeSheet(); toast('Password updated');
