@@ -1,5 +1,5 @@
 import { useLastNotificationResponse } from 'expo-notifications';
-import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { useColorScheme, Platform } from 'react-native';
 
@@ -7,7 +7,7 @@ import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
-import { enablePush, itemFromResponse, pushState } from '@/lib/push';
+import { enablePush, itemFromResponse, pathFromResponse, pushState } from '@/lib/push';
 
 /** Keeps this phone's push token fresh and opens the item when a notification is tapped. */
 function PushBridge() {
@@ -21,10 +21,12 @@ function PushBridge() {
   const opened = useRef<string | null>(null);
   useEffect(() => {
     const id = itemFromResponse(last);
+    const path = pathFromResponse(last);
     const key = last?.notification.request.identifier;
-    if (!uid || !id || !key || opened.current === key) return;
+    if (!uid || (!id && !path) || !key || opened.current === key) return;
     opened.current = key;
-    router.push({ pathname: '/item/[id]', params: { id } });
+    if (id) router.push({ pathname: '/item/[id]', params: { id } });
+    else router.push(path as Href);
   }, [last, uid]);
   return null;
 }

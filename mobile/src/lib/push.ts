@@ -58,6 +58,12 @@ export async function disablePush() {
 }
 
 /** The item a tapped notification points to. */
+/** Screen to open for a follow / save / invite push (e.g. "/u/laila.etman" or "/?board=…"). */
+export function pathFromResponse(r: Notifications.NotificationResponse | null | undefined) {
+  const p = r?.notification.request.content.data?.path;
+  return typeof p === 'string' && p.startsWith('/') ? p : null;
+}
+
 export function itemFromResponse(r: Notifications.NotificationResponse | null | undefined) {
   const id = r?.notification.request.content.data?.item_id;
   return typeof id === 'string' ? id : null;

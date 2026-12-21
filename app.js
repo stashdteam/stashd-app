@@ -523,7 +523,9 @@
   var noteList = [];
   async function loadNotes() {
     if (!CLOUD || !sb) return;
-    var r = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50);
+    var r = await sb.from('notifications').select('*,actor:profiles!notifications_actor_id_fkey(username,name)').order('created_at', { ascending: false }).limit(80);
+    // Database step 015 not run yet: price notifications only.
+    if (r.error) r = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50);
     noteList = r.error ? [] : r.data;
     var b = document.getElementById('bellBtn'); if (b) b.outerHTML = bellHtml(); bindBell();
   }
@@ -531,23 +533,60 @@
     var n = noteList.filter(function (x) { return !x.read_at; }).length;
     return '<button class="icon soft bell" type="button" id="bellBtn" aria-label="Notifications' + (n ? ', ' + n + ' new' : '') + '">' + BELL_SVG + (n ? '<span class="badge">' + (n > 9 ? '9+' : n) + '</span>' : '') + '</button>';
   }
-  function bindBell() { var b = document.getElementById('bellBtn'); if (b) b.onclick = openNotes; }
-  async function openNotes() {
+  function bindBell() { var b = document.getElementById('bellBtn'); if (b) b.onclick = function () { openNotes(); }; }
+  var SOCIAL_KINDS = ['follow', 'board_save', 'board_invite'];
+  function isSocialNote(n) { return SOCIAL_KINDS.indexOf(n.kind) >= 0; }
+  // Two tabs: Prices & stock, and Activity (follows, saves of my boards, boards shared with me).
+  async function openNotes(tab) {
     var KIND = { price_drop: ['↓', 'Price dropped'], price_up: ['↑', 'Price went up'], back_in_stock: ['✓', 'Back in stock'], sold_out: ['×', 'Sold out'] };
-    var s = sheet('<h2>Notifications</h2>' + (noteList.length ? '<div class="noteList">' + noteList.map(function (n) {
+    var prices = noteList.filter(function (n) { return !isSocialNote(n); }), social = noteList.filter(isSocialNote);
+    var unread = function (l) { return l.filter(function (n) { return !n.read_at; }).length; };
+    if (tab !== 'prices' && tab !== 'activity') tab = unread(social) && !unread(prices) ? 'activity' : 'prices';
+    function priceRow(n) {
       var k = KIND[n.kind] || ['•', n.kind];
       return '<button class="note' + (n.read_at ? '' : ' unread') + ' k-' + esc(n.kind) + '" type="button" data-note="' + esc(n.item_id || '') + '"><span class="nic">' + k[0] + '</span><span><b>' + k[1] + '</b> · ' + esc(n.title || 'An item') +
         '<small>' + (n.kind === 'price_drop' || n.kind === 'price_up' ? esc(money(n.new_price, n.currency)) + ' <s>' + esc(fmt(n.old_price)) + '</s> · ' : '') + esc(ago(n.created_at)) + '</small></span></button>';
-    }).join('') + '</div><div class="stack"><button class="link" type="button" id="clearNotes">Clear all</button></div>'
-      : '<div class="empty" style="padding:1.5rem 0"><p>No notifications yet. We check your items about once a day and tell you here when a price drops or something is back in stock.</p></div>'));
+    }
+    function socialRow(n) {
+      var a = n.actor || {}, who = a.username ? '@' + a.username : (a.name || 'Someone'), board = esc(n.title || 'a board');
+      var text = n.kind === 'follow' ? ' started following you' : n.kind === 'board_save' ? ' saved your board ' + board : ' is now sharing ' + board + ' with you';
+      var sub = n.kind === 'board_invite' ? (n.role === 'editor' ? 'You can add items · ' : 'View only · ') : '';
+      return '<button class="note social' + (n.read_at ? '' : ' unread') + '" type="button" data-kind="' + esc(n.kind) + '" data-user="' + esc(a.username || '') + '" data-board="' + esc(n.board_id || '') + '">' +
+        '<span class="av">' + esc(((a.name || a.username || '?').trim().charAt(0) || '?').toUpperCase()) + '</span>' +
+        '<span class="stext"><strong>' + esc(who) + '</strong>' + text + '<small>' + sub + esc(ago(n.created_at)) + '</small></span></button>';
+    }
+    var list = tab === 'prices' ? prices : social;
+    var s = sheet('<h2>Notifications</h2>' +
+      '<div class="seg" role="tablist">' +
+        '<button type="button" role="tab" data-ntab="prices" aria-selected="' + (tab === 'prices') + '">Prices &amp; stock' + (unread(prices) ? ' · ' + unread(prices) : '') + '</button>' +
+        '<button type="button" role="tab" data-ntab="activity" aria-selected="' + (tab === 'activity') + '">Activity' + (unread(social) ? ' · ' + unread(social) : '') + '</button>' +
+      '</div>' +
+      (list.length ? '<div class="noteList">' + list.map(tab === 'prices' ? priceRow : socialRow).join('') + '</div><div class="stack"><button class="link" type="button" id="clearNotes">Clear this tab</button></div>'
+        : '<div class="empty" style="padding:1.5rem 0"><p>' + (tab === 'prices'
+          ? 'No price news yet. We check your items about once a day and tell you here when a price drops or something is back in stock.'
+          : 'Nothing yet. New followers, saves of your boards and boards shared with you show up here.') + '</p></div>'));
+    s.querySelectorAll('[data-ntab]').forEach(function (b) { b.onclick = function () { closeSheet(); openNotes(b.dataset.ntab); }; });
     s.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { var id = b.dataset.note; closeSheet(); if (id && db.items.some(function (i) { return i.id === id; })) openItem(id); }; });
+    s.querySelectorAll('[data-kind]').forEach(function (b) {
+      b.onclick = function () {
+        closeSheet();
+        if (b.dataset.kind === 'follow') { if (b.dataset.user) nav({ u: b.dataset.user }); return; }
+        var bid = b.dataset.board; if (!bid) return;
+        if (boardName(bid)) { ui.board = bid; ui.tab = 'tobuy'; renderHome(); }
+        else location.href = base() + '?b=' + encodeURIComponent(bid);   // just shared with me: reload to pick it up
+      };
+    });
     var cl = s.querySelector('#clearNotes');
-    if (cl) cl.onclick = async function () { await sb.from('notifications').delete().eq('user_id', user.id); noteList = []; closeSheet(); renderHome(); };
+    if (cl) cl.onclick = async function () {
+      var ids = list.map(function (n) { return n.id; });
+      await sb.from('notifications').delete().in('id', ids);
+      noteList = noteList.filter(function (n) { return ids.indexOf(n.id) < 0; }); closeSheet(); renderHome();
+    };
     if (noteList.some(function (n) { return !n.read_at; })) {
       var now = new Date().toISOString();
       await sb.from('notifications').update({ read_at: now }).eq('user_id', user.id).is('read_at', null);
       noteList.forEach(function (n) { n.read_at = n.read_at || now; });
-      var b = document.getElementById('bellBtn'); if (b) { b.outerHTML = bellHtml(); bindBell(); }
+      var bb = document.getElementById('bellBtn'); if (bb) { bb.outerHTML = bellHtml(); bindBell(); }
     }
   }
   async function startCloud(au, msg) {

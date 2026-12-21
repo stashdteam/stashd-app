@@ -140,14 +140,14 @@ export default function Settings() {
           <View style={[s.section, { borderTopColor: t.line }]}>
             <View style={s.switchRow}>
               <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={[s.value, { color: t.text, marginBottom: 2 }]}>Price drops and restocks</Text>
+                <Text style={[s.value, { color: t.text, marginBottom: 2 }]}>Push notifications</Text>
                 <Text style={[s.help, { color: t.muted, marginTop: 0, marginBottom: 0 }]}>
                   {push === 'unsupported' ? 'Available in the App Store / TestFlight version.'
                     : push === 'denied' ? 'Notifications are off for Stashd in your phone\'s Settings.'
-                    : 'A notification when something in your stash drops in price or is back in stock.'}
+                    : 'Price drops and restocks, new followers, saves of your boards and boards shared with you.'}
                 </Text>
               </View>
-              <Switch value={push === 'on'} disabled={push === 'unsupported'} onValueChange={togglePush} accessibilityLabel="Price drops and restocks"
+              <Switch value={push === 'on'} disabled={push === 'unsupported'} onValueChange={togglePush} accessibilityLabel="Push notifications"
                 trackColor={{ true: t.button }} thumbColor={Platform.OS === 'ios' ? undefined : '#FFFFFF'} />
             </View>
           </View>
