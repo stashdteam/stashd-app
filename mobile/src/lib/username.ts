@@ -19,7 +19,7 @@ export function useUsernameCheck(value: string, current?: string | null) {
       const r = await supabase.rpc('username_available', { u });
       if (my !== seq.current || r.error) return;
       if (r.data) setOk('@' + u + ' is free');
-      else setErr('@' + u + ' is taken. Try another.');
+      else setErr('@' + u + (RESERVED.includes(u) ? ' is reserved. Try another.' : ' is taken. Try another.'));
     }, 400);
     return () => clearTimeout(tm);
   }, [value, current]);
@@ -34,3 +34,6 @@ export function nextUsernameChange(changedAt?: string | null) {
 }
 
 export const fmtDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Names nobody can pick (same list as is_reserved_username() in supabase/002_social.sql). */
+export const RESERVED = ['admin','administrator','stashd','support','help','root','api','www','settings','login','signin','signup','privacy','terms','about','team','official','null','undefined'];

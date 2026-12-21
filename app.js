@@ -1410,7 +1410,8 @@
     if (/^[._]|[._]$|\.\./.test(u)) return 'Can\'t start or end with a dot or underscore.';
     var r = await sb.rpc('username_available', { u: u });
     if (r.error) return '';
-    return r.data ? '' : '@' + u + ' is taken. Try another.';
+    // Same list as is_reserved_username() in supabase/002_social.sql.
+    return r.data ? '' : '@' + u + (['admin','administrator','stashd','support','help','root','api','www','settings','login','signin','signup','privacy','terms','about','team','official','null','undefined'].indexOf(u) >= 0 ? ' is reserved. Try another.' : ' is taken. Try another.');
   }
   function bindUsername(input, errEl, okEl) {
     var t, seq = 0, state = { ok: false, pending: null };
