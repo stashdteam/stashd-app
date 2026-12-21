@@ -46,6 +46,7 @@ function Gate() {
       <Stack.Screen name="b/[id]" />
       <Stack.Screen name="u/[username]" />
       <Stack.Screen name="look/[id]" />
+      <Stack.Screen name="i/[id]" options={{ animation: 'none' }} />
       <Stack.Screen name="follows" />
       <Stack.Screen name="expo-sharing" options={{ animation: 'none' }} />
       <Stack.Screen name="auth-callback" options={{ animation: 'none' }} />

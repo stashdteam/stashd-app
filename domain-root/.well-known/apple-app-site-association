@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["6CV9MFU9K2.app.stashd"],
+        "components": [
+          { "/": "/stashd-app/*", "?": { "i": "*" }, "comment": "One shared item" },
+          { "/": "/stashd-app/*", "?": { "b": "*" }, "comment": "A board link" },
+          { "/": "/stashd-app/*", "?": { "u": "*" }, "comment": "A profile" }
+        ]
+      }
+    ]
+  }
+}

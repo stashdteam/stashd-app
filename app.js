@@ -1638,7 +1638,10 @@
       convLine(it) + (it.sold_out ? '<p class="muted">Sold out right now</p>' : '') +
       '<div class="stack">' + (safeLink(it.url) ? '<a class="btn primary block" href="' + esc(safeLink(it.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a>' : '') +
       (user ? '<button class="btn block" type="button" id="copyToMine">Save to my board</button>' : '<button class="btn block" type="button" id="joinI">Sign up to save it</button>') +
-      '<button class="btn block" type="button" id="shareI">' + SHARE_SVG + 'Share</button></div></div></article></div>' + tabs;
+      '<button class="btn block" type="button" id="shareI">' + SHARE_SVG + 'Share</button>' +
+      (/iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+        ? '<a class="btn block" href="stashd://i/' + esc(iid) + (key ? '?k=' + esc(key) : '') + '">Open in the Stashd app</a>' : '') +
+      '</div></div></article></div>' + tabs;
     fin();
     bindGallery(document.getElementById('pHero'));
     var ol = document.getElementById('ownerLink'); if (ol) ol.onclick = function () { nav({ u: owner.username }); };
