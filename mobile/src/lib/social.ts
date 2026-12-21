@@ -1,4 +1,5 @@
 // People, follows, public boards and saved boards: the same tables and rules as the website.
+import * as Crypto from 'expo-crypto';
 import { Platform, Share } from 'react-native';
 
 import { WEBSITE } from './config';
@@ -140,6 +141,27 @@ export function boardLink(b: { id: string; visibility?: string; link_token?: str
 /** Link to one item. Items on public boards open without a key, but the key always works. */
 export function itemLink(it: { id: string; share_token?: string | null }) {
   return `${WEBSITE}?i=${it.id}${it.share_token ? '&k=' + it.share_token : ''}`;
+}
+
+/**
+ * Get a link to any item I can see (mine, a board shared with me, or a public board) and open the share sheet.
+ * Returns the link key, or throws if a link couldn't be made.
+ */
+export async function shareItemLink(it: Item, signedIn: boolean) {
+  let token = it.share_token ?? null;
+  if (!token && signedIn) {
+    const r = await supabase.rpc('item_share_key', { iid: it.id });
+    if (r.error) {
+      // Database step 013 not run yet: own items can still make a key the old way.
+      if (r.error.code !== 'PGRST202') throw r.error;
+      token = Crypto.randomUUID();
+      const u = await supabase.from('items').update({ share_token: token }).eq('id', it.id).select('id');
+      if (u.error) throw u.error;
+      if (!u.data?.length) throw new Error('Only the owner can share this item for now.');
+    } else token = r.data as string;
+  }
+  await shareLink(itemLink({ id: it.id, share_token: token }), [it.brand, it.title].filter(Boolean).join(' · ') || 'Found on Stashd');
+  return token;
 }
 
 /** Opens the phone's share sheet with a link. */

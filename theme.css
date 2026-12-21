@@ -307,3 +307,14 @@ textarea:focus-visible{outline:none!important;border-color:var(--accent)}
 .ipage .stack .btn{display:flex;align-items:center;justify-content:center;gap:.45rem}
 .ipage .stack .btn svg{width:18px;height:18px}
 .ipage .stack{display:grid;gap:.6rem;margin-top:1.4rem}
+
+/* Sort + store filter above the grid (native pickers: big, familiar lists on phones) */
+.sortbar{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 .2rem}
+.sortsel{position:relative;display:flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;color:var(--muted);padding:0 .4rem;min-width:0}
+.sortsel+.sortsel{border-left:1px solid var(--line)}
+.sortsel select{appearance:none;-webkit-appearance:none;background:transparent;border:0;border-radius:0;color:var(--text);font:inherit;font-size:.8125rem;padding:.6rem 1rem .6rem 0;min-width:0;max-width:100%;text-overflow:ellipsis;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right .35rem center,right 0 center;background-size:.35rem .35rem;background-repeat:no-repeat}
+.sortsel.on,.sortsel.on select{color:var(--accent)}
+.sortsel select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.filternote{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:.5rem 0}
+.filternote .link{min-height:44px}

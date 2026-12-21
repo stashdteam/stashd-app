@@ -7,6 +7,7 @@ import { Chips } from '@/components/chips';
 import { Icon } from '@/components/icon';
 import { ItemCard } from '@/components/item-card';
 import { Empty, Screen } from '@/components/screen';
+import { SortFilter } from '@/components/sort-filter';
 import { Button, Tabs2 } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -14,6 +15,7 @@ import { useAuth, useCurrency } from '@/lib/auth';
 import { money, useHomeAmount, useStash } from '@/lib/data';
 import { useUnread } from '@/lib/notifications';
 import { boardLink, rememberItem, shareLink } from '@/lib/social';
+import { rememberSort, savedSort, sortAndFilter, storesIn, type Sort } from '@/lib/sort';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -47,6 +49,9 @@ function MyStash() {
   const [board, setBoard] = useState('all');
   const [tab, setTab] = useState<Tab>('tobuy');
   const [refreshing, setRefreshing] = useState(false);
+  const [sort, setSort] = useState<Sort>('new');
+  const [store, setStore] = useState('');
+  useEffect(() => { savedSort().then(setSort); }, []);
 
   // Opened from a board on the Profile tab.
   useEffect(() => { if (params.board) { setBoard(params.board); router.setParams({ board: undefined }); } }, [params.board]);
@@ -63,7 +68,13 @@ function MyStash() {
   }, [items, sharedItems, boards, board, sharedB]);
   const toBuy = inBoard.filter((i) => !i.bought);
   const bought = inBoard.filter((i) => i.bought);
-  const shown = tab === 'tobuy' ? toBuy : bought;
+  const tabItems = tab === 'tobuy' ? toBuy : bought;
+  // Store list comes from the whole board (both tabs), so switching tabs keeps the same choice.
+  const stores = useMemo(() => storesIn(inBoard), [inBoard]);
+  // The chosen store isn't on this board anymore: show all.
+  useEffect(() => { if (store && !loading && !stores.some((x) => x.id === store)) setStore(''); }, [store, stores, loading]);
+  const shown = useMemo(() => sortAndFilter(tabItems, store, sort, homeAmt), [tabItems, store, sort, homeAmt]);
+  const storeName = stores.find((x) => x.id === store)?.name;
 
   // Totals count an item only if it and its board are "in my budget".
   const boardIn = (id: string | null) => !id || boards.find((b) => b.id === id)?.in_budget !== false;
@@ -143,6 +154,19 @@ function MyStash() {
           <Text style={[s.totalValue, { color: t.text }]}>{money(tab === 'tobuy' ? planned : spent, cur, true)}</Text>
         </View>
       ) : null}
+      {inBoard.length > 1 ? (
+        <SortFilter sort={sort} onSort={(v) => { setSort(v); rememberSort(v); }} store={store} onStore={setStore} stores={stores} />
+      ) : null}
+      {storeName ? (
+        <View style={s.filterNote}>
+          <Text style={[s.filterText, { color: t.muted }]} accessibilityLiveRegion="polite">
+            {shown.length} of {tabItems.length} from {storeName}
+          </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear store filter" onPress={() => setStore('')} style={s.editBtn} hitSlop={6}>
+            <Text style={[s.editText, { color: t.accent }]}>Clear</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {error ? <Text style={s.err}>{error}</Text> : null}
     </View>
   );
@@ -184,7 +208,9 @@ function MyStash() {
             />
           )}
           ListEmptyComponent={
-            <Empty
+            storeName ? (
+              <Empty title={`Nothing from ${storeName} here`} text={tab === 'tobuy' ? 'Try the Bought tab, or clear the store filter.' : 'Try the To buy tab, or clear the store filter.'} />
+            ) : <Empty
               title={tab === 'tobuy' ? 'Your stash is empty' : 'Nothing bought yet'}
               text={tab === 'tobuy' ? 'Spot something you like? Tap Add and paste the link.' : 'Items you mark as bought land here.'}
             />
@@ -216,4 +242,6 @@ const s = StyleSheet.create({
   totalLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
   totalValue: { fontSize: 17, fontWeight: '700' },
   err: { color: '#B3261E', fontSize: 14, paddingVertical: 10 },
+  filterNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
+  filterText: { fontSize: 13, flex: 1 },
 });

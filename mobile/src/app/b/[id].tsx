@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-nativ
 import { ItemCard } from '@/components/item-card';
 import { BackBar } from '@/components/back-bar';
 import { Empty } from '@/components/screen';
+import { SortFilter } from '@/components/sort-filter';
 import { plural } from '@/components/social-ui';
 import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
@@ -12,6 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useHomeAmount } from '@/lib/data';
 import { boardLink, isSaved, openSharedBoard, rememberItem, setSaved, shareLink, type SharedBoard } from '@/lib/social';
+import { rememberSort, savedSort, sortAndFilter, storesIn, type Sort } from '@/lib/sort';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -27,6 +29,9 @@ export default function BoardPage() {
   const [saved, setSavedState] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [sort, setSort] = useState<Sort>('new');
+  const [store, setStore] = useState('');
+  useEffect(() => { savedSort().then(setSort); }, []);
 
   useEffect(() => {
     (async () => {
@@ -47,6 +52,9 @@ export default function BoardPage() {
   const b = d.board;
   const pub = b.visibility === 'public';
   const canSave = pub && !!me && b.user_id !== me;
+  const stores = storesIn(d.items);
+  const storeName = stores.find((x) => x.id === store)?.name;
+  const shown = sortAndFilter(d.items, storeName ? store : '', sort, homeAmt);
 
   async function toggleSave() {
     if (!me) return;
@@ -74,13 +82,19 @@ export default function BoardPage() {
         <View style={{ flex: 1 }}><Button quiet title="Share" onPress={() => shareLink(boardLink(b), `${b.name} on Stashd`)} /></View>
       </View>
       {err ? <Text style={s.err}>{err}</Text> : null}
+      {d.items.length > 1 ? (
+        <View style={{ marginTop: 14 }}>
+          <SortFilter sort={sort} onSort={(v) => { setSort(v); rememberSort(v); }} store={store} onStore={setStore} stores={stores} />
+          {storeName ? <Text style={[s.meta, { color: t.muted }]}>{plural(shown.length, 'item')} from {storeName}</Text> : null}
+        </View>
+      ) : null}
     </View>
   );
 
   return (
     <BackBar>
       <FlatList
-        data={d.items}
+        data={shown}
         keyExtractor={(i) => i.id}
         numColumns={2}
         columnWrapperStyle={s.row}
@@ -96,7 +110,7 @@ export default function BoardPage() {
 }
 
 const s = StyleSheet.create({
-  head: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 18 },
+  head: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12 },
   h: { fontFamily: Fonts.serif, fontSize: 30 },
   meta: { fontSize: 14, marginTop: 4 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 10 },

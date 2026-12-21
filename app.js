@@ -655,6 +655,53 @@
   function saveUser() { var users = load(KEY.users, {}); users[user.email] = user; save(KEY.users, users); }
   function newBoard(name, n) { return { id: uid(), user_id: user.id, name: name, visibility: 'private', link_token: null, in_budget: true, created_at: new Date(Date.now() + (n || 0)).toISOString() }; }
 
+  /* ---------- sort + store filter (Stash and board pages) ---------- */
+  var SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['low', 'Price: low to high'], ['high', 'Price: high to low']];
+  // The store an item is from: its brand, or the shop's web address when there's no brand.
+  function storeOf(it) {
+    var b = (it.brand || '').trim(); if (b) return b;
+    try { return it.url ? new URL(it.url).hostname.replace(/^www\d?\./, '') : ''; } catch (e) { return ''; }
+  }
+  function storesIn(items) {
+    var m = {};
+    items.forEach(function (it) {
+      var n = storeOf(it); if (!n) return; var k = n.toLowerCase();
+      if (m[k]) { m[k].n++; if (n !== k && m[k].name === k) m[k].name = n; }   // prefer "Zara" over "zara"
+      else m[k] = { id: k, name: n, n: 1 };
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+  // Keep one store ('' = all) and sort. Prices compare in my currency; no price goes last.
+  function sortFilter(items, store, sort) {
+    var list = store ? items.filter(function (i) { return storeOf(i).toLowerCase() === store; }) : items.slice();
+    function t(i) { return Date.parse(i.created_at) || 0; }
+    // In my currency; if today's rate isn't loaded yet, the saved price.
+    function amt(i) { var h = homeAmt(i); return h != null ? h : i.price != null ? +i.price : null; }
+    return list.sort(function (a, b) {
+      if (sort === 'old') return t(a) - t(b);
+      if (sort !== 'low' && sort !== 'high') return t(b) - t(a);
+      var x = amt(a), y = amt(b);
+      if (x == null && y == null) return t(b) - t(a);
+      if (x == null) return 1; if (y == null) return -1;
+      return sort === 'low' ? x - y : y - x;
+    });
+  }
+  function sortBarHtml(stores, store, sort) {
+    return '<div class="sortbar">' +
+      '<label class="sortsel"><span class="sr">Sort</span>' + svg('<path d="M7 4v16"/><path d="m3 8 4-4 4 4"/><path d="M17 20V4"/><path d="m13 16 4 4 4-4"/>').replace(/22/g, '15') +
+        '<select id="sortSel">' + SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="sortsel' + (store ? ' on' : '') + '"><span class="sr">Store</span>' + svg('<path d="M3 6h18"/><path d="M6 12h12"/><path d="M10 18h4"/>').replace(/22/g, '15') +
+        '<select id="storeSel" aria-label="Filter by store"><option value="">All stores</option>' +
+        stores.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === store ? ' selected' : '') + '>' + esc(x.name) + ' (' + x.n + ')</option>'; }).join('') +
+        '</select></label>' +
+    '</div>';
+  }
+  function bindSortBar(onChange) {
+    var a = document.getElementById('sortSel'), b = document.getElementById('storeSel');
+    if (a) a.onchange = function () { ui.sort = a.value; save('stashd:sort', ui.sort); onChange(); };
+    if (b) b.onchange = function () { ui.store = b.value; onChange(); };
+  }
+
   /* ---------- home ---------- */
   function droppedRecently(it) {
     return it.prev_price != null && it.price != null && +it.price < +it.prev_price && !it.bought &&
@@ -1113,7 +1160,7 @@
       '</div>' +
       priceHtml(it) +
       (CLOUD && safeLink(it.url) ? '<div class="refresh"><button class="btn small" type="button" id="refreshBtn">↻ Refresh price</button><small class="muted" id="checkedAt"></small></div><div id="history"></div>' : '') +
-      (CLOUD && mine ? '<div class="ishare"><button class="btn small" type="button" id="shareItem">' + SHARE_SVG + 'Share item</button><div id="shareState"></div></div>' : '') +
+      (CLOUD ? '<div class="ishare"><button class="btn small" type="button" id="shareItem">' + SHARE_SVG + 'Share item</button><div id="shareState"></div></div>' : '') +
       (mine ? '<h3>Board <span class="muted small">· tap one to move it</span></h3>' + boardChips(it) : '') +
       '<div class="stack" style="margin-top:.6rem"><button class="btn block" type="button" id="copyBtn">Copy to another board</button></div>' +
       sizeHtml(it) +
@@ -1167,15 +1214,11 @@
     if (shb) {
       paintShare();
       shb.onclick = async function () {
-        if (!it.share_token) {
-          var tok = uid();
-          shb.disabled = true;
-          var r = await sb.from('items').update({ share_token: tok }).eq('id', it.id);
-          shb.disabled = false;
-          if (r.error) return toast('Couldn\'t make a link. ' + friendly(r.error));
-          it.share_token = tok; paintShare();
-        }
-        shareLink(itemLink(it), [it.brand, it.title].filter(Boolean).join(' · ') || 'Found on Stashd');
+        shb.disabled = true;
+        var had = it.share_token;
+        await shareItem(it);
+        shb.disabled = false;
+        if (it.share_token !== had) paintShare();
       };
     }
     s.querySelector('#copyBtn').onclick = function () { pickBoard('Copy to…', it.board_id, function (bid) { copyItem(it, bid); }); };
@@ -1392,6 +1435,22 @@
   function canEditItem(it) { return it.user_id === user.id || ['owner', 'editor'].indexOf(roleOf(it.board_id)) >= 0; }
   function boardLink(b) { return base() + '?b=' + b.id + (b.visibility !== 'public' && b.link_token ? '&k=' + b.link_token : ''); }
   function itemLink(it) { return base() + '?i=' + it.id + (it.share_token ? '&k=' + it.share_token : ''); }
+  // Link to any item I can see (mine, a board shared with me, or a public board), then share it.
+  async function shareItem(it) {
+    if (!it.share_token && user && sb) {
+      var r = await sb.rpc('item_share_key', { iid: it.id });
+      if (r.error && r.error.code === 'PGRST202') {
+        // Database step 013 not run yet: own items can still make a key the old way.
+        var tok = uid();
+        r = await sb.from('items').update({ share_token: tok }).eq('id', it.id).select('id');
+        if (!r.error && !(r.data || []).length) return toast('Only the owner can share this item for now.');
+        if (!r.error) r.data = tok;
+      }
+      if (r.error) return toast('Couldn\'t make a link. ' + friendly(r.error));
+      it.share_token = r.data;
+    }
+    shareLink(itemLink(it), [it.brand, it.title].filter(Boolean).join(' · ') || 'Found on Stashd');
+  }
   function shareLink(url, title) {
     if (navigator.share) return navigator.share({ title: title, url: url }).catch(function () {});
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('Link copied'); })
@@ -1525,7 +1584,8 @@
           (!user ? '<button class="btn primary small" type="button" id="joinB">Sign up to save</button>' : '') +
           '<button class="icon soft" type="button" id="shareB" aria-label="Share board">' + SHARE_SVG + '</button>' +
         '</div></section>' +
-      (items.length ? '<section class="grid">' + items.map(cardHtml).join('') + '</section>' : '<div class="empty"><p>Nothing in this board yet.</p></div>') +
+      (items.length > 1 ? sortBarHtml(storesIn(items), '', ui.sort || load('stashd:sort', 'new')) : '') +
+      '<div id="bgrid"></div>' +
     '</div>' + tabs;
     fin();
     function bindMeta() { var ol = document.getElementById('ownerLink'); if (ol) ol.onclick = function () { nav({ u: owner.username }); }; }
@@ -1539,7 +1599,18 @@
       svb.textContent = on ? '✓ Saved' : 'Save'; svb.classList.toggle('primary', !on);
       document.getElementById('bmeta').innerHTML = meta(); bindMeta();
     };
-    app.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { var it = items.find(function (i) { return i.id === c.dataset.id; }); if (it) openItemView(it); }; });
+    var bstore = '';
+    function paintGrid() {
+      var list = sortFilter(items, bstore, ui.sort || load('stashd:sort', 'new')), g = document.getElementById('bgrid');
+      var name = bstore ? storesIn(items).filter(function (x) { return x.id === bstore; })[0].name : '';
+      g.innerHTML = (name ? '<p class="filternote muted small" aria-live="polite">' + list.length + ' of ' + items.length + ' from ' + esc(name) + '</p>' : '') +
+        (list.length ? '<section class="grid">' + list.map(cardHtml).join('') + '</section>' : '<div class="empty"><p>Nothing in this board yet.</p></div>');
+      g.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { var it = items.find(function (i) { return i.id === c.dataset.id; }); if (it) openItemView(it, pub); }; });
+    }
+    var ssel = document.getElementById('storeSel');
+    bindSortBar(paintGrid);
+    if (ssel) ssel.onchange = function () { bstore = ssel.value; paintGrid(); };
+    paintGrid();
   }
 
   // ?i=<item>&k=<key>: one shared item, readable without an account (no note).
@@ -1577,7 +1648,7 @@
     document.getElementById('shareI').onclick = function () { shareLink(location.href, (it.title || 'This') + ' on Stashd'); };
   }
 
-  function openItemView(it) {
+  function openItemView(it, pub) {
     var img = safeImg(it.image_url);
     var s = sheet(heroHtml(it, 'vHero') +
       '<h2 style="margin-right:0">' + esc(it.title || 'Untitled item') + '</h2>' +
@@ -1585,8 +1656,11 @@
       (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : '') + '</div>' : '') +
       (it.note ? '<p class="hint">' + esc(it.note) + '</p>' : '') +
       '<div class="stack">' + (safeLink(it.url) ? '<a class="btn primary block" href="' + esc(safeLink(it.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a>' : '') +
-      (user ? '<button class="btn block" type="button" id="copyToMine">Save to my board</button>' : '') + '</div>');
+      (user ? '<button class="btn block" type="button" id="copyToMine">Save to my board</button>' : '') +
+      (CLOUD && (user || pub) ? '<button class="btn block" type="button" id="shareView">' + SHARE_SVG + 'Share item</button>' : '') + '</div>');
     bindGallery(s.querySelector('#vHero'));
+    var sv = s.querySelector('#shareView');
+    if (sv) sv.onclick = async function () { sv.disabled = true; await shareItem(it); sv.disabled = false; };
     var c = s.querySelector('#copyToMine'); if (c) c.onclick = function () { pickBoard('Save to…', null, function (bid) { copyItem(it, bid); }); };
   }
 
@@ -1670,7 +1744,11 @@
       : db.items.filter(function (i) { return i.board_id === ui.board; });
     var toBuy = inBoard.filter(function (i) { return !i.bought; }), bought = inBoard.filter(function (i) { return i.bought; });
     var tabItems = ui.tab === 'bought' ? bought : toBuy;
-    var list = tabItems.slice().sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
+    var stores = storesIn(inBoard);
+    if (ui.store && !stores.some(function (x) { return x.id === ui.store; })) ui.store = '';
+    ui.sort = ui.sort || load('stashd:sort', 'new');
+    var list = sortFilter(tabItems, ui.store, ui.sort);
+    var storeName = ui.store ? stores.filter(function (x) { return x.id === ui.store; })[0].name : '';
 
     // Summary under the tabs: what's in this tab, in my currency.
     var notes = [], inTotals;
@@ -1700,7 +1778,10 @@
         '</div>' +
         (CLOUD && localStashes().length ? '<div class="hint" style="margin:0 0 1rem">You have items from the test version saved on this device. <div class="row" style="margin-top:.6rem"><button class="btn primary" type="button" id="importBtn">Move them to my account</button><button class="btn" type="button" id="importNo">No thanks</button></div></div>' : '') +
         (showSum ? '<div class="sum"><div><span class="muted">' + sumLabel + '</span>' + (sumNote ? '<small>' + esc(sumNote) + '</small>' : '') + '</div><strong>' + esc(sumVal) + '</strong></div>' : '') +
+        (inBoard.length > 1 ? sortBarHtml(stores, ui.store, ui.sort) : '') +
+        (storeName ? '<p class="filternote muted small" aria-live="polite">' + list.length + ' of ' + tabItems.length + ' from ' + esc(storeName) + ' <button class="link" type="button" id="clearStore">Clear</button></p>' : '') +
         (shB && cache[ui.board] === null ? '<p class="loading muted">Loading…</p>'
+          : !list.length && storeName ? '<div class="empty"><h2>Nothing from ' + esc(storeName) + ' here</h2><p>Try the ' + (ui.tab === 'bought' ? 'To buy' : 'Bought') + ' tab, or clear the store filter.</p></div>'
           : list.length ? '<section class="grid">' + list.map(cardHtml).join('') + '</section>'
           : cur ? '<div class="empty"><h2>' + (ui.tab === 'bought' ? 'Nothing bought here yet' : 'This board is empty') + '</h2>' + (ui.tab === 'bought' || (shB && shB.role !== 'editor') ? '' : '<p>Tap + to add something you love.</p>') + '</div>'
           : emptyHtml()) +
@@ -1708,9 +1789,11 @@
 
     bindTabbar(); bindBell();
     document.getElementById('newBoardBtn').onclick = function () { openBoardEditor(null); };
-    app.querySelectorAll('[data-board]').forEach(function (b) { b.onclick = function () { ui.board = b.dataset.board; renderHome(); }; });
+    app.querySelectorAll('[data-board]').forEach(function (b) { b.onclick = function () { ui.board = b.dataset.board; ui.store = ''; renderHome(); }; });
     app.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { ui.tab = b.dataset.tab; renderHome(); }; });
     app.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { openItem(c.dataset.id); }; });
+    bindSortBar(renderHome);
+    var cs = document.getElementById('clearStore'); if (cs) cs.onclick = function () { ui.store = ''; renderHome(); };
     var es = document.getElementById('emptyAdd'); if (es) es.onclick = openAdd;
     var ss = document.getElementById('emptySetup'); if (ss) ss.onclick = openSetup;
     var ib = document.getElementById('importBtn'); if (ib) ib.onclick = function () { importLocal(ib); };

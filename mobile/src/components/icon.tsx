@@ -16,6 +16,9 @@ const ICONS = {
   camera: { ios: 'camera', android: 'add_a_photo' },
   share: { ios: 'square.and.arrow.up', android: 'share' },
   link: { ios: 'link', android: 'link' },
+  sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
+  filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
+  chevron: { ios: 'chevron.down', android: 'expand_more' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

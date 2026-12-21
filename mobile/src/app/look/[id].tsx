@@ -2,10 +2,11 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { BackBar } from '@/components/back-bar';
 import { BoardPicker } from '@/components/board-picker';
+import { Icon } from '@/components/icon';
 import { Empty } from '@/components/screen';
 import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
@@ -13,7 +14,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { boardFor, defaultBoard, FIRST_BOARD_NAME, lastBoard, NEW_BOARD, rememberBoard } from '@/lib/boards';
 import { money, percentOff, useHomeAmount, type Board } from '@/lib/data';
-import { copyItem, recalledItem } from '@/lib/social';
+import { copyItem, recalledItem, shareItemLink } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -32,6 +33,7 @@ export default function LookPage() {
   const [newName, setNewName] = useState(FIRST_BOARD_NAME);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [sharing, setSharing] = useState(false);
 
   useFocusEffect(useCallback(() => {
     if (!session) return;
@@ -65,8 +67,27 @@ export default function LookPage() {
     }
   }
 
+  async function share() {
+    if (!it) return;
+    setSharing(true); setMsg('');
+    try {
+      const token = await shareItemLink(it, !!session);
+      if (token) it.share_token = token;
+    } catch (e) {
+      setMsg('Couldn\'t make a link. ' + friendly(e));
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  const shareBtn = (
+    <Pressable accessibilityRole="button" accessibilityLabel="Share this item" onPress={share} disabled={sharing} style={s.shareBtn} hitSlop={6}>
+      {sharing ? <ActivityIndicator color={t.accent} /> : <><Icon name="share" size={17} color={t.accent} /><Text style={[s.shareText, { color: t.accent }]}>Share</Text></>}
+    </Pressable>
+  );
+
   return (
-    <BackBar>
+    <BackBar right={shareBtn}>
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
         {it.image_url ? <Image source={{ uri: it.image_url }} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
         <View style={s.body}>
@@ -105,4 +126,6 @@ const s = StyleSheet.create({
   meta: { fontSize: 14, marginBottom: 8 },
   small: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 6 },
   msg: { marginTop: 12, fontSize: 15 },
+  shareBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: 'center' },
+  shareText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
 });

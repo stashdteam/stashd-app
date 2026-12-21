@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -18,7 +17,7 @@ import { useAuth, useCurrency } from '@/lib/auth';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { rememberBoard } from '@/lib/boards';
 import { money, percentOff, useHomeAmount, type Board, type Item } from '@/lib/data';
-import { itemLink, shareLink } from '@/lib/social';
+import { shareItemLink } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -96,26 +95,26 @@ export default function ItemScreen() {
   }
 
   const mineItem = !!it && (!it.user_id || it.user_id === session?.user.id);
+  // Board owner or "Can add" member: can stop a link someone made.
+  const [canEdit, setCanEdit] = useState(false);
+  useEffect(() => {
+    if (!it?.board_id || mineItem) return setCanEdit(mineItem);
+    supabase.rpc('board_role', { bid: it.board_id }).then((r) => setCanEdit(r.data === 'owner' || r.data === 'editor'));
+  }, [it?.board_id, mineItem]);
   const [sharing, setSharing] = useState(false);
 
-  /** Make (or reuse) this item's link key, then open the share sheet. */
+  /** Make (or reuse) this item's link key, then open the share sheet. Works on any board I can see. */
   async function shareItem() {
     if (!it) return;
     setSharing(true);
-    let token = it.share_token;
     try {
-      if (!token) {
-        token = Crypto.randomUUID();
-        const r = await supabase.from('items').update({ share_token: token }).eq('id', it.id);
-        if (r.error) throw r.error;
-        setIt((cur) => (cur ? { ...cur, share_token: token } : cur));
-      }
+      const token = await shareItemLink(it, !!session);
+      if (token !== it.share_token) setIt((cur) => (cur ? { ...cur, share_token: token } : cur));
     } catch (e) {
-      return setErr('Couldn\'t make a link. ' + friendly(e));
+      setErr('Couldn\'t make a link. ' + friendly(e));
     } finally {
       setSharing(false);
     }
-    await shareLink(itemLink({ id: it.id, share_token: token }), [it.brand, it.title].filter(Boolean).join(' · ') || 'Found on Stashd');
   }
 
   function stopSharing() {
@@ -146,7 +145,7 @@ export default function ItemScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back} hitSlop={8}>
           <Text style={[s.backText, { color: t.text }]}>‹</Text>
         </Pressable>
-        {it && mineItem ? (
+        {it ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Share this item" onPress={shareItem} disabled={sharing} style={s.shareBtn} hitSlop={6}>
             {sharing ? <ActivityIndicator color={t.accent} /> : <><Icon name="share" size={17} color={t.accent} /><Text style={[s.refreshText, { color: t.accent }]}>Share</Text></>}
           </Pressable>
@@ -244,7 +243,7 @@ export default function ItemScreen() {
               {err ? <Text style={s.err}>{err}</Text> : null}
               <Button title={checking ? 'Checking the latest price…' : it.bought ? 'Move back to To buy' : 'Mark as bought'} busy={checking} onPress={toggleBought} />
               {it.url ? <Button title="Open store page" quiet onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
-              {it.share_token && mineItem ? (
+              {it.share_token && canEdit ? (
                 <View style={[s.linkRow, { borderColor: t.line }]}>
                   <Icon name="link" size={16} color={t.muted} />
                   <Text style={[s.linkText, { color: t.muted }]}>Link is on. Anyone with it can see this item, but not your note.</Text>
