@@ -22,8 +22,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) return setProfile(null);
-    const r = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
-    setProfile((r.data as Profile | null) ?? { id: s.user.id, username: null, name: null, currency: null });
+    // Try twice: a brand-new account's profile row can take a moment to appear.
+    for (let tries = 0; tries < 3; tries++) {
+      const r = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
+      if (r.data) return setProfile(r.data as Profile);
+      if (!r.error && tries > 0) break;   // really no row yet: set it up from scratch
+      await new Promise((ok) => setTimeout(ok, 600));
+    }
+    setProfile({ id: s.user.id, username: null, name: null, currency: null });
   }, []);
 
   useEffect(() => {
@@ -34,7 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadProfile(s);
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        // Forget the last account's profile at once, so the app waits for this one.
+        setProfile((p) => (p && s && p.id === s.user.id ? p : null));
+        // Supabase asks not to call it from inside this callback (it can stall): run it right after.
+        setTimeout(() => { loadProfile(s); }, 0);
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [loadProfile]);

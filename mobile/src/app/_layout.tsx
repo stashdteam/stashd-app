@@ -1,11 +1,12 @@
 import { useLastNotificationResponse } from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { useColorScheme, Platform } from 'react-native';
+import { ActivityIndicator, Platform, useColorScheme, View } from 'react-native';
 
 import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { enablePush, itemFromResponse, pathFromResponse, pushState } from '@/lib/push';
 
@@ -34,6 +35,11 @@ function PushBridge() {
 /** Signed in without a username yet? Ask for it before showing the app. */
 function Gate() {
   const { session, profile } = useAuth();
+  const t = useTheme();
+  // Signed in but the profile isn't loaded yet: wait, never let a new account skip "Set up your profile".
+  if (session && (!profile || profile.id !== session.user.id)) {
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.background }}><ActivityIndicator color={t.accent} /></View>;
+  }
   if (session && profile && !profile.username) return <SetupProfile />;
   return (
     <>
