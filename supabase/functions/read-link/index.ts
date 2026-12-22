@@ -16,7 +16,7 @@ const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 const MAX_BYTES = 3_000_000;
 
 type Product = {
-  ok: boolean; source?: string; title?: string; brand?: string; image_url?: string; images?: string[];
+  ok: boolean; source?: string; amazon?: boolean; title?: string; brand?: string; image_url?: string; images?: string[];
   price?: number | null; was_price?: number | null; currency?: string; sold_out?: boolean; sizes?: string[];
   error?: string;
 };
@@ -133,6 +133,59 @@ async function shopify(u: URL): Promise<Product | null> {
   };
 }
 
+// Amazon (any country): no product data for Google, so read its own layout. Only this product's
+// price box and gallery, never the service add-ons or "related products" strips.
+function amazon(html: string, base: URL, out: Product) {
+  if (!/amazon\.|amzn\./i.test(base.hostname) || !/id=["']productTitle["']/.test(html)) return;
+  const strip = (x = "") => decode(x.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "));
+  const t = strip(html.match(/id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i)?.[1]);
+  if (t) out.title = t;
+  const by = strip(html.match(/id=["']bylineInfo["'][^>]*>([\s\S]*?)<\/a>/i)?.[1]);
+  if (by) out.brand = by.replace(/^[^:]{0,30}:\s*/, "").replace(/^visit the\s+/i, "").replace(/\s+store$/i, "").trim();
+  let now = "", was = "";
+  const at = html.search(/id=["'](?:corePrice_feature_div|corePriceDisplay_desktop_feature_div|corePrice_desktop|corePrice_mobile_feature_div|apex_desktop|apex_offerDisplay_mobile|apex_mobile_feature_div)["']/);
+  if (at >= 0) {
+    const seg = html.slice(at, at + 20000);
+    for (const m of seg.matchAll(/<span[^>]*class=["']a-price([^"']*)["']([^>]*)>\s*<span[^>]*class=["']a-offscreen["'][^>]*>([^<]+)</g)) {
+      const strike = /a-text-price/.test(m[1]) || /data-a-strike/.test(m[2]);
+      if (!strike && !now) now = m[3];
+      else if (strike && now && !was) was = m[3];
+      if (now && was) break;
+    }
+  }
+  if (!now) {
+    const v = html.match(/id=["']twister-plus-price-data-input["'][^>]*value=["']([^"']+)["']/i)?.[1];
+    if (v) { try { const d = JSON.parse(decode(v)); const g = [].concat(d.desktop_buybox_group_1 || d[Object.keys(d)[0]])[0] as any; if (g?.displayPrice) now = g.displayPrice; } catch { /* ignore */ } }
+  }
+  if (now) {
+    out.price = num(now); out.was_price = was ? num(was) : null;
+    out.currency = (now.match(/[A-Z]{3}/)?.[0]) || symbolCurrency(now) || out.currency;
+  } else {
+    const bp = html.match(/id=["']attach-base-product-price["'][^>]*value=["']([^"']+)["']/i)?.[1];
+    const bc = html.match(/id=["']attach-currency-of-preference["'][^>]*value=["']([A-Z]{3})["']/i)?.[1];
+    if (bp) { out.price = num(bp); if (bc) out.currency = bc; }
+  }
+  const av = strip(html.match(/id=["']availability["'][^>]*>([\s\S]{0,400}?)<\/div>/i)?.[1]);
+  out.sold_out = /id=["']outOfStock["']/.test(html) || /currently unavailable|out of stock|غير متوفر|غير متاح/i.test(av);
+  let data = ""; const ci = html.indexOf("colorImages");
+  if (ci >= 0) { data = html.slice(ci, ci + 80000); const stop = data.search(/colorToAsin|heroImage|landingAsinColor/); if (stop > 0) data = data.slice(0, stop); }
+  const ims: string[] = [];
+  for (const m of data.matchAll(/"hiRes"\s*:\s*(null|"[^"]*")[^{}]*?"large"\s*:\s*"(https:[^"]+)"/g)) ims.push(m[1] !== "null" ? JSON.parse(m[1]) : m[2]);
+  if (!ims.length) {
+    const hi = html.match(/id=["']landingImage["'][^>]*data-old-hires=["']([^"']+)["']/i)?.[1] || html.match(/data-a-hires=["']([^"']+)["']/i)?.[1];
+    if (hi) ims.push(hi);
+  }
+  const seen = new Set<string>(), list: string[] = [];
+  for (let u of ims) {
+    if (!/\/images\/I\//.test(u) || /play-icon|video|sprite|pixel/i.test(u)) continue;
+    u = u.replace(/\._[^/]*_\.(jpe?g|png|webp|gif)$/i, ".$1");
+    const id = u.match(/\/I\/([^./]+)/)?.[1];
+    if (!id || seen.has(id)) continue; seen.add(id); list.push(u);
+  }
+  if (list.length) { out.image_url = list[0]; out.images = list.slice(0, 10); }
+  out.amazon = true;
+}
+
 // 2) Any page: product data published for Google (JSON-LD) and social previews (Open Graph)
 export function parseHtml(html: string, base: URL): Product {
   // Every og:image on the page (stores often list several)
@@ -203,8 +256,10 @@ export function parseHtml(html: string, base: URL): Product {
       if (!out.currency) out.currency = symbolCurrency(pick[1]);
     }
   }
+  amazon(html, base, out);
   if (out.was_price != null && out.price != null && out.was_price <= out.price) out.was_price = null;
-  out.images = uniqImages([out.image_url || ""].concat(out.images || [], ogImgs));
+  out.images = out.amazon ? out.images : uniqImages([out.image_url || ""].concat(out.images || [], ogImgs));
+  delete out.amazon;
   out.title = (out.title || "").slice(0, 200);
   out.ok = !!out.title && !/access denied|just a moment|attention required|robot|captcha/i.test(out.title);
   return out;

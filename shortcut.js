@@ -4,6 +4,90 @@
 var STASHD = 'https://stashdteam.github.io/stashd-app/';
 var q = function (s) { var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; };
 var txt = function (e) { return e ? (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) : ''; };
+// Amazon (any country, also amzn.eu / amzn.to short links): its own layout, no product data for Google.
+// Reads only this product's price and photos, never the "related products" strips.
+function stashdAmazon(r) {
+  if (!/amazon\.|amzn\./i.test(location.hostname)) return null;
+  var $ = function (s, root) { return (root || document).querySelector(s); };
+  var tx = function (e) { return e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
+  if (!$('#productTitle, #title, #dp, #ppd')) return null;
+  var t = tx($('#productTitle')) || tx($('#title'));
+  if (t) r.t = t;
+  var by = tx($('#bylineInfo'));
+  if (by) r.b = by.replace(/^[^:]{0,30}:\s*/, '').replace(/^visit the\s+/i, '').replace(/\s+store$/i, '').trim();
+  var money = function (el) {
+    if (!el) return '';
+    var o = tx($('.a-offscreen', el));
+    if (/\d/.test(o)) return o;
+    var w = tx($('.a-price-whole', el)), f = tx($('.a-price-fraction', el)), s = tx($('.a-price-symbol', el));
+    return w ? s + w.replace(/[.,]$/, '') + (f ? '.' + f : '') : '';
+  };
+  var roots = ['#corePrice_feature_div', '#corePriceDisplay_desktop_feature_div', '#corePrice_desktop', '#corePrice_mobile_feature_div',
+    '#apex_desktop', '#apex_offerDisplay_mobile', '#apex_mobile_feature_div', '#price', '#buybox', '#qualifiedBuybox'];
+  var now = '', was = '';
+  for (var i = 0; i < roots.length && !now; i++) {
+    var root = $(roots[i]); if (!root) continue;
+    var ps = root.querySelectorAll('.a-price');
+    for (var j = 0; j < ps.length && !now; j++) {
+      var p = ps[j];
+      if (/a-text-price/.test(p.className) || p.getAttribute('data-a-strike') || p.closest('.basisPrice, .pricePerUnit, [id*="unitPrice"]')) continue;
+      now = money(p);
+    }
+    if (now) was = money($('.basisPrice .a-price, .a-price[data-a-strike]', root));
+  }
+  if (!now) {
+    var olds = ['#priceblock_dealprice', '#priceblock_ourprice', '#priceblock_saleprice', '#price_inside_buybox', '#kindle-price', '#sns-base-price'];
+    for (var k = 0; k < olds.length && !now; k++) { var e = tx($(olds[k])); if (/\d/.test(e)) now = e; }
+  }
+  if (!now) {
+    try {
+      var d = JSON.parse($('#twister-plus-price-data-input').value);
+      var g = [].concat(d.desktop_buybox_group_1 || d[Object.keys(d)[0]])[0];
+      if (g && g.displayPrice) now = g.displayPrice;
+    } catch (e2) {}
+  }
+  if (now) { r.p = ''; r.pt = now; r.wt = was; }
+  else {
+    var bp = $('#attach-base-product-price'), bc = $('#attach-currency-of-preference');
+    if (bp && bp.value) { r.p = bp.value; if (bc && bc.value) r.c = bc.value; }
+  }
+  var av = tx($('#availability'));
+  r.s = !!$('#outOfStock') || /currently unavailable|out of stock|غير متوفر|غير متاح/i.test(av);
+  // Photos: the gallery data of this product (colorImages), else the main picture and its thumbnails.
+  var ims = [], data = '';
+  document.querySelectorAll('script:not([src])').forEach(function (s) {
+    if (data) return;
+    var c = s.textContent || '', at = c.indexOf('colorImages');
+    if (at >= 0) data = c.slice(at, at + 80000);
+  });
+  var stop = data.search(/colorToAsin|heroImage|landingAsinColor/);
+  if (stop > 0) data = data.slice(0, stop);
+  var m, re = /"hiRes"\s*:\s*(null|"[^"]*")[^{}]*?"large"\s*:\s*"(https:[^"]+)"/g;   // one photo per gallery entry: hiRes, else large
+  while ((m = re.exec(data))) ims.push(m[1] !== 'null' ? JSON.parse(m[1]) : m[2]);
+  if (!ims.length) {
+    var main = $('#landingImage, #imgTagWrapperId img, #main-image, #imgBlkFront, img[data-a-hires], img[data-old-hires]');
+    if (main) {
+      var hi = main.getAttribute('data-old-hires') || main.getAttribute('data-a-hires'), dyn = main.getAttribute('data-a-dynamic-image');
+      if (hi) ims.push(hi);
+      else if (dyn) { try { ims.push(Object.keys(JSON.parse(dyn))[0]); } catch (e3) {} }
+      if (main.currentSrc || main.src) ims.push(main.currentSrc || main.src);
+    }
+    document.querySelectorAll('#altImages img, #imageBlock img, #image-block img, #main-image-container img, #imageBlock_feature_div img').forEach(function (x) {
+      var src = x.getAttribute('data-a-hires') || x.getAttribute('data-old-hires') || x.currentSrc || x.src;
+      if (src) ims.push(src);
+    });
+  }
+  var seen = {}, out = [];
+  ims.forEach(function (u) {
+    if (!/\/images\/I\//.test(u) || /play-icon|video|sprite|pixel/i.test(u)) return;
+    u = u.replace(/\._[^/]*_\.(jpe?g|png|webp|gif)$/i, '.$1');        // full size: drop ._AC_SX38_ etc.
+    var id = (u.match(/\/I\/([^./]+)/) || [])[1];
+    if (!id || seen[id]) return; seen[id] = 1; out.push(u);
+  });
+  if (out.length) r.i = out[0];
+  return out.slice(0, 10);
+}
+var SKIP = '[class*="related" i], [class*="recommend" i], [class*="sponsor" i], [class*="similar" i], [class*="upsell" i], [class*="recently" i], [id*="related" i], [id*="recommend" i], [id*="sims" i], aside, footer';
 var imgs = [];
 var r = {
   u: location.href,
@@ -31,7 +115,9 @@ document.querySelectorAll('script[type="application/ld+json"]').forEach(function
     });
   } catch (e) {}
 });
-if (!r.p) {
+var az = stashdAmazon(r);
+if (az) imgs = az;
+if (!r.p && !r.pt) {
   // No structured price: look for the visible one, most specific selectors first, skipping crossed-out prices.
   var pick = function (sels, wantOld) {
     for (var i = 0; i < sels.length; i++) {
@@ -56,8 +142,9 @@ if (!r.p && !r.pt) {
   if (sale || list) { r.pt = (sale || list)[1]; if (sale && list) r.wt = list[1]; }
 }
 // All product photos (up to 8): structured data, every og:image, then big images on the page
-document.querySelectorAll('meta[property="og:image"]').forEach(function (m) { imgs.push(m.getAttribute('content')); });
-if (imgs.length < 3) document.querySelectorAll('main img, [class*="product" i] img, [class*="gallery" i] img').forEach(function (el) {
+if (!az) document.querySelectorAll('meta[property="og:image"]').forEach(function (m) { imgs.push(m.getAttribute('content')); });
+if (!az && imgs.length < 3) document.querySelectorAll('main img, [class*="product" i] img, [class*="gallery" i] img').forEach(function (el) {
+  if (el.closest(SKIP)) return;   // other products: related, recommended, sponsored
   if ((el.naturalWidth || el.width) >= 300) imgs.push(el.currentSrc || el.src);
 });
 var seen = {};
@@ -66,6 +153,6 @@ r.im = imgs.filter(function (u) {
   try { u = new URL(u, location.href).href; } catch (e) { return false; }
   var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '');
   if (seen[k]) return false; seen[k] = 1; return true;
-}).map(function (u) { return new URL(u, location.href).href; }).slice(0, 8);
-if (r.s == null) r.s = /\b(sold out|out of stock|agotado)\b/i.test(txt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
+}).map(function (u) { return new URL(u, location.href).href; }).slice(0, 10);
+if (!az && r.s == null) r.s = /\b(sold out|out of stock|agotado)\b/i.test(txt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
 completion(STASHD + '?d=' + encodeURIComponent(JSON.stringify(r)));
