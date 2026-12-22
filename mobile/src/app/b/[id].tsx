@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-nativ
 import { ItemCard } from '@/components/item-card';
 import { BackBar } from '@/components/back-bar';
 import { Empty } from '@/components/screen';
+import { SafetyMenu } from '@/components/safety-menu';
 import { SortFilter } from '@/components/sort-filter';
 import { plural } from '@/components/social-ui';
 import { Button } from '@/components/ui';
@@ -13,6 +14,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useHomeAmount } from '@/lib/data';
 import { boardLink, isSaved, openSharedBoard, rememberItem, setSaved, shareLink, type SharedBoard } from '@/lib/social';
+import { blockMap } from '@/lib/safety';
 import { rememberSort, savedSort, sortAndFilter, storesIn, type Sort } from '@/lib/sort';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
@@ -36,6 +38,7 @@ export default function BoardPage() {
   useEffect(() => {
     (async () => {
       const r = await openSharedBoard(id, k);
+      if (r && me && r.board.user_id !== me && (await blockMap()).has(r.board.user_id)) return setD(null);
       setD(r);
       if (!r) return;
       if (r.board.visibility === 'public') {
@@ -47,7 +50,7 @@ export default function BoardPage() {
   }, [id, k, me]);
 
   if (d === undefined) return <BackBar><ActivityIndicator style={{ marginTop: 48 }} color={t.accent} /></BackBar>;
-  if (!d) return <BackBar><Empty title="This board is private" text="Ask the owner to add you, or to switch on link sharing." /></BackBar>;
+  if (!d) return <BackBar><Empty title="Board not available" text="It's private or no longer shared. Ask the owner to add you, or to switch on link sharing." /></BackBar>;
 
   const b = d.board;
   const pub = b.visibility === 'public';
@@ -91,8 +94,10 @@ export default function BoardPage() {
     </View>
   );
 
+  const menu = <SafetyMenu kind="board" targetId={b.id} owner={d.owner ? { id: b.user_id, username: d.owner.username } : { id: b.user_id }}
+    onBlocked={() => (router.canGoBack() ? router.back() : router.replace('/'))} />;
   return (
-    <BackBar>
+    <BackBar right={menu}>
       <FlatList
         data={shown}
         keyExtractor={(i) => i.id}

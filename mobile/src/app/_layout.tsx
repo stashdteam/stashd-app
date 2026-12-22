@@ -1,7 +1,7 @@
 import { useLastNotificationResponse } from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Platform, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
@@ -37,10 +37,9 @@ function Gate() {
   const { session, profile } = useAuth();
   const t = useTheme();
   // Signed in but the profile isn't loaded yet: wait, never let a new account skip "Set up your profile".
-  if (session && (!profile || profile.id !== session.user.id)) {
-    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.background }}><ActivityIndicator color={t.accent} /></View>;
-  }
-  if (session && profile && !profile.username) return <SetupProfile />;
+  // The screens stay mounted underneath, so a link that opened the app still lands on the right page.
+  const waiting = !!session && (!profile || profile.id !== session.user.id);
+  const setup = !!session && !waiting && !!profile && !profile.username;
   return (
     <>
     {Platform.OS !== 'web' ? <PushBridge /> : null}
@@ -59,6 +58,11 @@ function Gate() {
       <Stack.Screen name="expo-sharing" options={{ animation: 'none' }} />
       <Stack.Screen name="auth-callback" options={{ animation: 'none' }} />
     </Stack>
+    {waiting || setup ? (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: t.background, zIndex: 10 }]}>
+        {waiting ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={t.accent} /></View> : <SetupProfile />}
+      </View>
+    ) : null}
     </>
   );
 }

@@ -19,6 +19,9 @@ const ICONS = {
   sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
   filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
   chevron: { ios: 'chevron.down', android: 'expand_more' },
+  more: { ios: 'ellipsis', android: 'more_horiz' },
+  flag: { ios: 'flag', android: 'flag' },
+  block: { ios: 'hand.raised', android: 'block' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

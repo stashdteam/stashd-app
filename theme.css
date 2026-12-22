@@ -326,3 +326,8 @@ textarea:focus-visible{outline:none!important;border-color:var(--accent)}
 .note.social .stext{font-size:.9375rem;line-height:1.35}
 .note.social strong{font-weight:700}
 .sheet .seg{margin-top:.2rem}
+
+/* report + block */
+.profile .follow-row{display:flex;justify-content:center;align-items:center;gap:.5rem}
+.profile .follow-row .follow{flex:0 1 220px}
+.people .person .btn.small{margin-left:auto}

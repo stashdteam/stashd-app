@@ -4,35 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy · Stashd</title>
-<meta name="robots" content="noindex">
 <style>
 body{background:#FFFFFF;color:#3A1118;font:400 1.0625rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;margin:0}
 main{max-width:40rem;margin:0 auto;padding:3rem 1.25rem}
-h1{font-size:1.75rem}h2{font-size:1.15rem;margin-top:2rem}
-a{color:#7A1F2E}.draft{background:#FBF6F7;border:1px solid #EEDFE2;border-radius:.5rem;padding:.75rem 1rem}
-@media (prefers-color-scheme:dark){body{background:#1A0D10;color:#FFFFFF}a{color:#C25466}.draft{background:#26141A;border-color:#3E2328}}
+h1{font-family:"New York",ui-serif,Georgia,serif;font-weight:500;font-size:2rem}h2{font-size:1.15rem;margin-top:2rem}
+a{color:#7A1F2E}ul{padding-left:1.2rem}li{margin:.3rem 0}
+.box{background:#FBF6F7;border:1px solid #EEDFE2;padding:.75rem 1rem}
+@media (prefers-color-scheme:dark){body{background:#1A0D10;color:#F7ECEE}a{color:#C25466}.box{background:#26141A;border-color:#3E2328}}
 </style>
 </head>
 <body>
 <main>
 <p><a href="./">← Back to Stashd</a></p>
 <h1>Privacy policy</h1>
-<p class="draft"><strong>Draft. Replace before launch.</strong> Fill in the contact email and date, and review the wording before the public launch.</p>
-<h2>Your account and stash</h2>
-<p>When you create an account, we store your name, email, password (scrambled, never as plain text), boards, saved items and any photos you add. They are stored with our database provider, Supabase, so your stash is there on any device you sign in on. Only you can see your boards and items. See <a href="https://supabase.com/privacy">Supabase's privacy policy</a>.</p>
-<p>Photos you add yourself are stored under a random link that isn't listed anywhere, but anyone who has that exact link could open it. Don't add photos you want to keep private.</p>
+<p>Stashd helps you save products you like, sort them into boards and keep track of what's left to spend. This page explains what we store, why, and what you can do about it. We don't sell your data, show ads, or track you across other apps and websites.</p>
+
+<h2>Your account</h2>
+<p>When you sign up we store your email address, your name, your @username and your currency. If you sign up with an email and password, the password is stored scrambled, never as plain text. If you use Sign in with Apple or Google, we get your email (or Apple's private relay address) and, the first time, your name from them. We never see your Apple or Google password.</p>
+
+<h2>Your stash</h2>
+<p>We store the boards you make and the items you save: the link, photos, name, store, price, old price, currency, size, notes, whether it's sold out or bought, and the budgets you set. Photos you add yourself are stored under a long random link that isn't listed anywhere, but anyone who has that exact link could open it.</p>
+<p>Everything is stored with our database provider, Supabase, so your stash is there on any device you sign in on. See <a href="https://supabase.com/privacy">Supabase's privacy policy</a>.</p>
+
 <h2>What other people can see</h2>
-<p>Your name, username, and who you follow and who follows you are public, so friends can find you. Boards are private unless you make them public. A private board is only visible to you and the people you add, or to anyone with its link if you switch on link sharing. People you add as "Can add" can add and edit items on that board. Notes are not shown to people viewing a board through a public link.</p>
-<p>You can delete your account, stash and photos at any time from the account menu.</p>
-<h2>Reading product links</h2>
-<p>When you save a link, Stashd asks the store's own website for the product details. If that doesn't work, it may send the link to Microlink (microlink.io), a link-preview service, to get the title and photo. Only the link is sent, not your account details. See <a href="https://microlink.io/privacy">Microlink's privacy policy</a>.</p>
+<ul>
+<li><strong>Always public:</strong> your name, @username, profile initial, how many followers you have, who you follow and who follows you.</li>
+<li><strong>Public boards</strong> and their items can be seen by anyone, and appear in Explore and search. Your notes and the prices converted to your currency are never shown to others.</li>
+<li><strong>Secret boards</strong> are seen only by you and the people you invite. If you turn on "Anyone with the link can view", anyone with that link can see the board.</li>
+<li><strong>Shared items:</strong> if you share a link to one item, anyone with the link can see that item (not your note).</li>
+<li>People you invite to a board as "Can add" can add items to it; "View only" can just look.</li>
+</ul>
+
+<h2>Notifications</h2>
+<p>If you turn on push notifications, we store a push token for your phone so we can send price drops, restocks, new followers, saves of your boards and boards shared with you. They are delivered through Expo's push service and Apple or Google. Turn them off any time in Settings; signing out removes the token. We also keep a list of these notifications in the app.</p>
+
+<h2>Reading product links and checking prices</h2>
+<p>When you save a link, Stashd asks the store's website for the product details. If the store blocks that, your phone reads the page itself, or the link may be sent to Microlink (microlink.io), a link-preview service. To tell you about price drops and restocks, our server checks the store page of items you haven't bought about once a day. Only the product link is sent, never your account details.</p>
+
 <h2>Exchange rates</h2>
-<p>To show prices in your currency, Stashd downloads today's exchange rates from ExchangeRate-API (exchangerate-api.com), or from a public currency feed if that's unavailable. Only the currency code is sent, never your details. Converted prices are estimates.</p>
+<p>To show prices in your currency, Stashd downloads today's rates from ExchangeRate-API (exchangerate-api.com), or a public currency feed as a backup. Only the currency code is sent.</p>
+
 <h2>News emails (optional)</h2>
-<p>If you tick the box to get Stashd news, your email address is sent to our email provider, Brevo (Sendinblue SAS), and used only to email you about Stashd's launch and product updates. We do not sell it. You can unsubscribe at any time using the link in any email. See <a href="https://www.brevo.com/legal/privacypolicy/">Brevo's privacy policy</a>.</p>
+<p>If you tick the box to get Stashd news, your email is sent to our email provider, Brevo (Sendinblue SAS), and used only to email you about Stashd. Unsubscribe any time with the link in any email. See <a href="https://www.brevo.com/legal/privacypolicy/">Brevo's privacy policy</a>.</p>
+
+<h2>Reports and blocks</h2>
+<p>If you report a profile, board or item, we store the report, who sent it and the reason, so our team can review it. The person you report isn't told who reported them. If you block someone, we store that so they can't follow you or add you to boards, and so you don't see each other's profiles and boards.</p>
+
+<h2>How long we keep it, and deleting it</h2>
+<p>We keep your data while you have an account. You can delete your account at any time: in the app go to <strong>Profile → Settings → Delete account</strong>, or on the website open the menu and choose <strong>Delete my account and stash</strong>. This permanently deletes your account, boards, items, photos, follows and notifications. You can also email us to ask, see <a href="support.html#delete-account">Delete your account</a>.</p>
+
+<h2>Children</h2>
+<p>Stashd isn't meant for children under 13, and we don't knowingly collect their data. If you think a child has made an account, email us and we'll delete it.</p>
+
+<h2>Your rights</h2>
+<p>You can see and change most of your data in the app. To get a copy of your data, correct it or delete it, email us and we'll reply within 30 days.</p>
+
 <h2>Contact</h2>
-<p>To ask a question or have your data deleted, write to [CONTACT EMAIL].</p>
-<p><small>Last updated: [DATE]</small></p>
+<p>Questions about privacy? Email <a href="mailto:stashd.team@gmail.com">stashd.team@gmail.com</a>.</p>
+<p>If we change this policy, we'll update the date below and tell you in the app if the change matters.</p>
+<p><small>Last updated: 22 December 2026</small></p>
 </main>
 </body>
 </html>

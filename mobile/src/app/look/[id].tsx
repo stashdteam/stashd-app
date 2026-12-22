@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import { BackBar } from '@/components/back-bar';
 import { BoardPicker } from '@/components/board-picker';
 import { Icon } from '@/components/icon';
+import { SafetyMenu } from '@/components/safety-menu';
 import { Empty } from '@/components/screen';
 import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
@@ -87,7 +88,9 @@ export default function LookPage() {
   );
 
   return (
-    <BackBar right={shareBtn}>
+    <BackBar right={<View style={{ flexDirection: 'row', alignItems: 'center' }}>{shareBtn}
+      <SafetyMenu kind="item" targetId={it.id} owner={it.user_id ? { id: it.user_id } : null}
+        onBlocked={() => (router.canGoBack() ? router.back() : router.replace('/'))} /></View>}>
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
         {it.image_url ? <Image source={{ uri: it.image_url }} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
         <View style={s.body}>

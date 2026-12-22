@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { Empty } from '@/components/screen';
 import { Avatar, BoardTile, plural, Sec } from '@/components/social-ui';
+import { SafetyMenu } from '@/components/safety-menu';
 import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,11 +13,12 @@ import {
   boardCovers, followCounts, profileLink, setFollow, shareLink, sharedWithMe,
   type Cover, type Person, type PubBoard,
 } from '@/lib/social';
+import { blockMap, setBlock } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
 type Data = {
-  p: Person; counts: { followers: number; following: number }; following: boolean;
+  p: Person; blocked?: 'me' | 'them'; counts: { followers: number; following: number }; following: boolean;
   boards: PubBoard[]; shared: PubBoard[]; saved: PubBoard[]; covers: Record<string, Cover>;
 };
 
@@ -34,6 +36,10 @@ export function ProfileView({ username }: { username: string }) {
     if (pr.error || !pr.data) return setD(null);
     const p = pr.data as Person;
     const me = uid === p.id;
+    if (uid && !me) {
+      const m = await blockMap(true);
+      if (m.has(p.id)) return setD({ p, blocked: m.get(p.id) ? 'me' : 'them', counts: { followers: 0, following: 0 }, following: false, boards: [], shared: [], saved: [], covers: {} });
+    }
     const [counts, fol, own, mineShared, sv] = await Promise.all([
       followCounts(p.id),
       uid && !me ? supabase.from('follows').select('follower_id').eq('follower_id', uid).eq('following_id', p.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -57,6 +63,21 @@ export function ProfileView({ username }: { username: string }) {
 
   const { p } = d;
   const me = uid === p.id;
+  if (d.blocked === 'them') return <Empty title="Profile not available" text="This profile isn't available right now." />;
+  if (d.blocked === 'me') {
+    return (
+      <View style={s.top}>
+        <Text style={[s.h, { color: t.text }]}>@{p.username}</Text>
+        <Text style={[s.note, { color: t.muted, marginBottom: 14 }]}>You blocked this account.</Text>
+        <View style={s.actions}><View style={{ flex: 1 }}><Button quiet title="Unblock" busy={busy} onPress={async () => {
+          setBusy(true); const e = await setBlock(uid!, p.id, false); setBusy(false);
+          if (e) return setErr(friendly(e));
+          setD(undefined); load();
+        }} /></View></View>
+        {err ? <Text style={s.err}>{err}</Text> : null}
+      </View>
+    );
+  }
 
   async function toggleFollow() {
     if (!uid || !d) return;
@@ -104,7 +125,10 @@ export function ProfileView({ username }: { username: string }) {
               <View style={{ flex: 1 }}><Button quiet title="Share profile" onPress={() => shareLink(profileLink(p.username!), `${p.name || p.username} on Stashd`)} /></View>
             </>
           ) : uid ? (
-            <View style={{ flex: 1 }}><Button title={d.following ? 'Following' : 'Follow'} quiet={d.following} busy={busy} onPress={toggleFollow} /></View>
+            <>
+              <View style={{ flex: 1 }}><Button title={d.following ? 'Following' : 'Follow'} quiet={d.following} busy={busy} onPress={toggleFollow} /></View>
+              <SafetyMenu kind="profile" targetId={p.id} owner={p} onBlocked={() => { setD(undefined); load(); }} />
+            </>
           ) : null}
         </View>
         {err ? <Text style={s.err}>{err}</Text> : null}
@@ -129,7 +153,7 @@ const s = StyleSheet.create({
   count: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   countText: { fontSize: 14 },
   b: { fontWeight: '700' },
-  actions: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
+  actions: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', alignItems: 'center' },
   err: { color: '#B3261E', marginTop: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 },
   cell: { width: '50%', paddingHorizontal: 6 },

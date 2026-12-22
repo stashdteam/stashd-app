@@ -5,6 +5,7 @@ import { Platform, Share } from 'react-native';
 import { WEBSITE } from './config';
 import type { Item } from './data';
 import { convert } from './rates';
+import { withoutBlocked } from './safety';
 import { supabase } from './supabase';
 
 export type Person = { id: string; username: string | null; name: string | null };
@@ -27,7 +28,7 @@ export async function searchPeople(q: string, me?: string, limit = 8) {
   if (v.length < 2) return [] as Person[];
   const r = await supabase.from('profiles').select('id, username, name').not('username', 'is', null)
     .neq('id', me || NOBODY).or(`username.ilike.${v.toLowerCase()}%,name.ilike.%${v}%`).limit(limit);
-  return (r.data || []) as Person[];
+  return me ? withoutBlocked((r.data || []) as Person[], (p) => p.id) : (r.data || []) as Person[];
 }
 
 export async function searchBoards(q: string) {
@@ -35,7 +36,7 @@ export async function searchBoards(q: string) {
   if (v.length < 2) return [] as PubBoard[];
   const r = await supabase.from('boards').select('id, name, user_id, save_count').eq('visibility', 'public')
     .ilike('name', `%${v}%`).order('save_count', { ascending: false }).limit(12);
-  return (r.data || []) as PubBoard[];
+  return withoutBlocked((r.data || []) as PubBoard[], (b) => b.user_id);
 }
 
 /** Most-saved public boards from other people that have at least one item. */
@@ -43,7 +44,7 @@ export async function popularBoards(me?: string) {
   const r = await supabase.from('boards').select('id, name, user_id, save_count, created_at').eq('visibility', 'public')
     .neq('user_id', me || NOBODY).order('save_count', { ascending: false }).order('created_at', { ascending: false }).limit(40);
   if (r.error) throw r.error;
-  const boards = (r.data || []) as PubBoard[];
+  const boards = me ? await withoutBlocked((r.data || []) as PubBoard[], (b) => b.user_id) : (r.data || []) as PubBoard[];
   const covers = await boardCovers(boards.map((b) => b.id));
   const shown = boards.filter((b) => covers[b.id]?.n);
   const owners = await peopleById(shown.map((b) => b.user_id));

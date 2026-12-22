@@ -10,6 +10,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { WEBSITE } from '@/lib/config';
+import { blockedPeople, setBlock } from '@/lib/safety';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { fmtDate, nextUsernameChange, useUsernameCheck } from '@/lib/username';
@@ -152,7 +153,11 @@ export default function Settings() {
             </View>
           </View>
 
+          {session ? <Blocked me={session.user.id} /> : null}
+
           <View style={[s.section, { borderTopColor: t.line }]}>
+            <Link label="Help and contact" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'support.html')} />
+            <Link label="Terms of use" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html')} />
             <Link label="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html')} />
             <Link label="Rates By Exchange Rate API" onPress={() => WebBrowser.openBrowserAsync('https://www.exchangerate-api.com')} />
             <Pressable accessibilityRole="button" onPress={deleteAccount} style={s.link}>
@@ -162,6 +167,28 @@ export default function Settings() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/** People I blocked, with Unblock. Hidden when there's no one. */
+function Blocked({ me }: { me: string }) {
+  const t = useTheme();
+  const [people, setPeople] = useState<{ id: string; username: string | null; name: string | null }[]>([]);
+  useEffect(() => { blockedPeople(me).then(setPeople); }, [me]);
+  if (!people.length) return null;
+  return (
+    <View style={[s.section, { borderTopColor: t.line }]}>
+      <Text style={[s.small, { color: t.muted }]}>Blocked accounts</Text>
+      {people.map((p) => (
+        <View key={p.id} style={s.switchRow}>
+          <Text style={[s.value, { color: t.text, flex: 1, marginBottom: 0 }]}>@{p.username || p.name}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Unblock @${p.username || p.name}`} style={s.link}
+            onPress={async () => { if (!(await setBlock(me, p.id, false))) setPeople((x) => x.filter((y) => y.id !== p.id)); }}>
+            <Text style={[s.linkText, { color: t.accent }]}>Unblock</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
   );
 }
 

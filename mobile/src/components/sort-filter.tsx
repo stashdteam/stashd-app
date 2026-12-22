@@ -51,7 +51,7 @@ function Control({ icon, label, value, active, onPress }: { icon: IconName; labe
   );
 }
 
-function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -70,7 +70,7 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title:
   );
 }
 
-function Option({ label, count, on, onPress }: { label: string; count?: number; on: boolean; onPress: () => void }) {
+export function Option({ label, count, on, onPress }: { label: string; count?: number; on: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={onPress}

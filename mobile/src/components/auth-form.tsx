@@ -1,5 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Image } from 'expo-image';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -165,6 +166,12 @@ export function AuthForm() {
       {err ? <Text style={s.err} accessibilityLiveRegion="polite">{err}</Text> : null}
       <Button title={up ? 'Create account' : 'Sign in'} onPress={submit} busy={busy} />
       {!up ? <Button title="Forgot password?" quiet onPress={reset} /> : null}
+      <Text style={[s.fine, { color: t.muted }]}>
+        By continuing, you agree to our{' '}
+        <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html')}>terms of use</Text>
+        {' '}and{' '}
+        <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html')}>privacy policy</Text>.
+      </Text>
     </View>
   );
 }
@@ -186,4 +193,5 @@ const s = StyleSheet.create({
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   check: { fontSize: 14 },
   err: { color: '#B3261E', fontSize: 14, marginBottom: 10 },
+  fine: { fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 14 },
 });

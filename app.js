@@ -340,7 +340,7 @@
           '<div id="authActions"></div>' +
           '<button class="btn primary block" type="submit">' + (up ? 'Create account' : 'Sign in') + '</button>' +
           (CLOUD && !up ? '<p style="text-align:center;margin-top:.75rem"><button class="link" type="button" id="forgotBtn">Forgot your password?</button></p>' : '') +
-          (up ? '<p class="fine" style="margin-top:.9rem">By creating an account, you agree to our <a href="privacy.html">privacy policy</a>.</p>' : '') +
+          (up ? '<p class="fine" style="margin-top:.9rem">By creating an account, you agree to our <a href="terms.html">terms of use</a> and <a href="privacy.html">privacy policy</a>.</p>' : '') +
         '</form>' +
         '<p class="fine">' + (CLOUD ? 'Your stash is saved to your account, so it\'s there on any device you sign in on.' : 'Test version: your account and stash are saved in this browser, on this device only.') + ' <a href="privacy.html">Privacy</a></p>' +
       '</main>';
@@ -693,6 +693,7 @@
     if (p) openSave(p, pre); else if (msg) toast(msg);
   }
   async function signOut() {
+    blocks = null;
     if (CLOUD) { try { await sb.auth.signOut(); } catch (e) {} }
     else { try { localStorage.removeItem(KEY.session); } catch (e) {} }
     user = db = null; cache = {}; closeSheet(); history.replaceState(null, '', location.pathname); renderAuth('signin');
@@ -1350,12 +1351,15 @@
       '<label class="field"><span>Your currency</span><select id="curSel">' + CURRENCIES.map(function (c) { return '<option' + (c === user.currency ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
       '<div class="stack">' +
         '<button class="btn block" type="button" id="mSetup">Set up Share to Stashd</button>' +
-        '<a class="btn block" href="privacy.html">Privacy policy</a>' +
+        (CLOUD ? '<button class="btn block" type="button" id="mBlocked">Blocked accounts</button>' : '') +
+        '<a class="btn block" href="support.html">Help and contact</a>' +
+        '<div class="row"><a class="btn" href="terms.html">Terms of use</a><a class="btn" href="privacy.html">Privacy policy</a></div>' +
         '<button class="btn block" type="button" id="mOut">Sign out</button>' +
         '<button class="link danger" type="button" id="mDel">Delete my account and stash</button>' +
       '</div><p class="fine">' + (CLOUD ? 'Your stash is synced to your account.' : 'Test version. Everything is saved in this browser only.') + '</p>');
     s.querySelector('#curSel').onchange = function (e) { user.currency = e.target.value; api.saveProfile(); getRates(user.currency).then(function () { if (!document.querySelector('.overlay')) renderHome(); }); renderHome(); toast('New items will use ' + user.currency); };
     s.querySelector('#mSetup').onclick = openSetup;
+    var mbl = s.querySelector('#mBlocked'); if (mbl) mbl.onclick = openBlocked;
     var mp = s.querySelector('#mProfile'); if (mp) mp.onclick = function () { if (user.username) nav({ u: user.username }); else ensureUsername(); };
     var mpe = s.querySelector('#mPeople'); if (mpe) mpe.onclick = function () { nav({ explore: 1 }); };
     s.querySelector('#mOut').onclick = signOut;
@@ -1616,6 +1620,9 @@
       return;
     }
     var d = r.data, b = d.board, owner = d.owner || {}, items = d.items || [];
+    if (user && b.user_id !== user.id && (await blockMap()).has(b.user_id)) {
+      app.innerHTML = '<div class="home">' + topbar() + '<div class="empty"><h2>Board not available</h2><p>This board isn\'t available right now.</p></div></div>' + tabs; fin(); return;
+    }
     document.title = b.name + ' · Stashd';
     var pub = b.visibility === 'public', canSave = pub && user && b.user_id !== user.id;
     if (pub) { var sc = await sb.from('boards').select('save_count').eq('id', b.id).maybeSingle(); b.save_count = (sc.data && sc.data.save_count) || 0; }
@@ -1629,6 +1636,7 @@
           (canSave ? '<button class="btn ' + (savedIds.has(b.id) ? '' : 'primary') + ' small" type="button" id="saveB">' + (savedIds.has(b.id) ? '✓ Saved' : 'Save') + '</button>' : '') +
           (!user ? '<button class="btn primary small" type="button" id="joinB">Sign up to save</button>' : '') +
           '<button class="icon soft" type="button" id="shareB" aria-label="Share board">' + SHARE_SVG + '</button>' +
+          (user && b.user_id !== user.id ? '<button class="icon soft" type="button" id="moreB" aria-label="More options: report or block">' + MORE_SVG + '</button>' : '') +
         '</div></section>' +
       (items.length > 1 ? sortBarHtml(storesIn(items), '', ui.sort || load('stashd:sort', 'new')) : '') +
       '<div id="bgrid"></div>' +
@@ -1637,6 +1645,7 @@
     function bindMeta() { var ol = document.getElementById('ownerLink'); if (ol) ol.onclick = function () { nav({ u: owner.username }); }; }
     bindMeta();
     document.getElementById('shareB').onclick = function () { shareLink(location.href, b.name + ' on Stashd'); };
+    var mb = document.getElementById('moreB'); if (mb) mb.onclick = function () { openSafety('board', b.id, { id: b.user_id, username: owner.username }, function () { nav({}); }); };
     var jb = document.getElementById('joinB'); if (jb) jb.onclick = function () { renderAuth('signup'); };
     var svb = document.getElementById('saveB');
     if (svb) svb.onclick = async function () {
@@ -1706,10 +1715,12 @@
       (it.note ? '<p class="hint">' + esc(it.note) + '</p>' : '') +
       '<div class="stack">' + (safeLink(it.url) ? '<a class="btn primary block" href="' + esc(safeLink(it.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a>' : '') +
       (user ? '<button class="btn block" type="button" id="copyToMine">Save to my board</button>' : '') +
-      (CLOUD && (user || pub) ? '<button class="btn block" type="button" id="shareView">' + SHARE_SVG + 'Share item</button>' : '') + '</div>');
+      (CLOUD && (user || pub) ? '<button class="btn block" type="button" id="shareView">' + SHARE_SVG + 'Share item</button>' : '') +
+      (CLOUD && user && it.user_id && it.user_id !== user.id ? '<button class="link" type="button" id="reportView">Report or block</button>' : '') + '</div>');
     bindGallery(s.querySelector('#vHero'));
     var sv = s.querySelector('#shareView');
     if (sv) sv.onclick = async function () { sv.disabled = true; await shareItem(it); sv.disabled = false; };
+    var rv = s.querySelector('#reportView'); if (rv) rv.onclick = function () { openSafety('item', it.id, { id: it.user_id }, function () { nav({}); }); };
     var c = s.querySelector('#copyToMine'); if (c) c.onclick = function () { pickBoard('Save to…', null, function (bid) { copyItem(it, bid); }); };
   }
 
@@ -2104,6 +2115,74 @@
     };
   }
 
+  /* ---------- report + block ---------- */
+  var REASONS = [['spam', 'Spam'], ['nudity', 'Nudity or sexual content'], ['hate', 'Hate speech or symbols'], ['harassment', 'Bullying or harassment'], ['scam', 'Scam or fake'], ['other', 'Something else']];
+  var blocks = null;   // Map: user id -> true if I blocked them, false if they blocked me
+  async function blockMap(force) {
+    if (!user || !CLOUD) return new Map();
+    if (blocks && !force) return blocks;
+    var r = await sb.rpc('my_blocks');
+    blocks = new Map(((r && r.data) || []).map(function (x) { return [x.user_id, x.i_blocked]; }));
+    return blocks;
+  }
+  async function setBlock(them, on) {
+    var r = on ? await sb.from('blocks').insert({ blocker_id: user.id, blocked_id: them })
+      : await sb.from('blocks').delete().eq('blocker_id', user.id).eq('blocked_id', them);
+    blocks = null;
+    if (r.error && !/duplicate/.test(r.error.message)) { toast(friendly(r.error)); return false; }
+    return true;
+  }
+  // "⋯" sheet: Report this board / profile / item, Block @owner.
+  function openSafety(kind, targetId, owner, onBlocked) {
+    var who = owner && owner.username ? '@' + owner.username : 'this person';
+    var s = sheet('<h2>Options</h2><div class="stack">' +
+      '<button class="btn block" type="button" id="sfReport">Report this ' + kind + '</button>' +
+      (owner && owner.id ? '<button class="btn block danger" type="button" id="sfBlock">Block ' + esc(who) + '</button>' : '') + '</div>');
+    s.querySelector('#sfReport').onclick = function () { openReport(kind, targetId, owner, onBlocked); };
+    var bb = s.querySelector('#sfBlock'); if (bb) bb.onclick = function () { confirmBlock(owner, onBlocked); };
+  }
+  function confirmBlock(owner, onBlocked) {
+    var who = owner.username ? '@' + owner.username : 'this person';
+    askConfirm('Block ' + who + '? They won\'t be able to follow you or add you to boards, and you won\'t see their profile or boards. They aren\'t told.', 'Block').then(async function (ok) {
+      if (!ok || !(await setBlock(owner.id, true))) return;
+      closeSheet(); toast(who + ' is blocked. You can unblock them in the menu.');
+      if (onBlocked) onBlocked();
+    });
+  }
+  function openReport(kind, targetId, owner, onBlocked) {
+    var pick = '';
+    var s = sheet('<h2>Report this ' + kind + '</h2><p class="muted" style="margin-bottom:.8rem">Why are you reporting it? Only the Stashd team sees reports.</p>' +
+      '<div class="chips wrap" role="radiogroup" aria-label="Reason">' + REASONS.map(function (r) { return '<button class="chip" type="button" role="radio" aria-pressed="false" data-reason="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="field" style="margin-top:1rem"><span>Anything else we should know? (optional)</span><textarea id="rpNote" maxlength="500" rows="3"></textarea></label>' +
+      '<small class="ferr" id="rpErr"></small><button class="btn primary block" type="button" id="rpSend">Send report</button>');
+    s.querySelectorAll('[data-reason]').forEach(function (b) {
+      b.onclick = function () { pick = b.dataset.reason; s.querySelector('#rpErr').textContent = ''; s.querySelectorAll('[data-reason]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); };
+    });
+    s.querySelector('#rpSend').onclick = async function () {
+      var err = s.querySelector('#rpErr');
+      if (!pick) { err.textContent = 'Pick a reason first.'; return; }
+      this.disabled = true;
+      var note = s.querySelector('#rpNote').value.trim();
+      var r = await sb.from('reports').insert({ kind: kind, target_id: targetId, reason: pick, note: note || null });
+      if (r.error) { this.disabled = false; err.textContent = /own/.test(r.error.message) ? r.error.message : 'Couldn\'t send that. Check your connection and try again.'; return; }
+      var d = sheet('<h2>Thanks for telling us</h2><p class="muted" style="margin-bottom:1rem">We\'ll look at it within 24 hours and remove anything that breaks our rules.</p>' +
+        (owner && owner.id ? '<button class="btn block danger" type="button" id="alsoBlock">Also block ' + esc(owner.username ? '@' + owner.username : 'this person') + '</button>' : '') +
+        '<button class="btn block" type="button" id="rpDone">Done</button>');
+      d.querySelector('#rpDone').onclick = closeSheet;
+      var ab = d.querySelector('#alsoBlock'); if (ab) ab.onclick = function () { confirmBlock(owner, onBlocked); };
+    };
+  }
+  async function openBlocked() {
+    var r = await sb.from('blocks').select('blocked_id,p:profiles!blocks_blocked_id_fkey(id,username,name)').eq('blocker_id', user.id).order('created_at', { ascending: false });
+    var ps = ((r.data) || []).map(function (x) { return x.p; }).filter(Boolean);
+    var s = sheet('<h2>Blocked accounts</h2>' + (ps.length ? '<div class="people">' + ps.map(function (p) {
+      return '<div class="person"><span class="av">' + esc((p.name || p.username || '?').charAt(0).toUpperCase()) + '</span><span><b>@' + esc(p.username || p.name) + '</b></span><button class="btn small" type="button" data-unblock="' + esc(p.id) + '">Unblock</button></div>';
+    }).join('') + '</div>' : '<p class="muted">You haven\'t blocked anyone.</p>'));
+    s.querySelectorAll('[data-unblock]').forEach(function (b) {
+      b.onclick = async function () { b.disabled = true; if (await setBlock(b.dataset.unblock, false)) b.closest('.person').remove(); else b.disabled = false; };
+    });
+  }
+
   /* ---------- profiles ---------- */
   function boardCard(b, c, tag) {
     c = c || { n: 0, img: '' };
@@ -2120,6 +2199,18 @@
       app.innerHTML = '<div class="home has-tabs">' + topbar() + '<div class="empty"><h2>No one here</h2><p>We couldn\'t find @' + esc(username) + '.</p></div></div>' + tabs; bindTopbar(); if (user) bindTabbar(); return;
     }
     var p = pr.data, me = user && user.id === p.id;
+    if (user && !me) {
+      var bm = await blockMap(true);
+      if (bm.has(p.id)) {
+        var iBlocked = bm.get(p.id);
+        app.innerHTML = '<div class="home has-tabs">' + topbar() + '<div class="empty"><h2>' + (iBlocked ? '@' + esc(p.username) : 'Profile not available') + '</h2><p>' +
+          (iBlocked ? 'You blocked this account.' : 'This profile isn\'t available right now.') + '</p>' +
+          (iBlocked ? '<button class="btn" type="button" id="unblockP">Unblock</button>' : '') + '</div></div>' + tabs;
+        bindTopbar(); bindTabbar();
+        var ub = document.getElementById('unblockP'); if (ub) ub.onclick = async function () { ub.disabled = true; if (await setBlock(p.id, false)) renderProfile(username); else ub.disabled = false; };
+        return;
+      }
+    }
     var q = await Promise.all([
       sb.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', p.id),
       sb.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', p.id),
@@ -2145,7 +2236,8 @@
         '<section class="profile">' + avatar(p, 'big') + '<h1>' + esc(p.name || p.username) + '</h1><p class="muted">@' + esc(p.username) + '</p>' +
           '<div class="counts"><button type="button" id="fwers"><b>' + nFollowers + '</b> follower' + (nFollowers === 1 ? '' : 's') + '</button><button type="button" id="fwing"><b>' + (q[1].count || 0) + '</b> following</button></div>' +
           (me ? '<div class="row"><button class="btn" type="button" id="editP">Edit profile</button><button class="btn" type="button" id="shareP">Share profile</button></div>'
-            : user ? '<button class="btn ' + (following ? '' : 'primary') + ' follow" type="button" id="followBtn">' + (following ? 'Following' : 'Follow') + '</button>'
+            : user ? '<div class="row follow-row"><button class="btn ' + (following ? '' : 'primary') + ' follow" type="button" id="followBtn">' + (following ? 'Following' : 'Follow') + '</button>' +
+              '<button class="icon soft" type="button" id="moreP" aria-label="More options: report or block">' + MORE_SVG + '</button></div>'
             : '<button class="btn primary follow" type="button" id="joinBtn">Sign up to follow</button>') +
         '</section>' +
         '<h2 class="sec">' + (me ? 'Your boards' : 'Boards') + '</h2>' +
@@ -2168,6 +2260,7 @@
         following = !following; nFollowers += following ? 1 : -1; paint();
       };
       var jb = document.getElementById('joinBtn'); if (jb) jb.onclick = function () { renderAuth('signup'); };
+      var mpb = document.getElementById('moreP'); if (mpb) mpb.onclick = function () { openSafety('profile', p.id, p, function () { renderProfile(username); }); };
       var ep = document.getElementById('editP'); if (ep) ep.onclick = openEditProfile;
       var sp = document.getElementById('shareP'); if (sp) sp.onclick = function () { shareLink(base() + '?u=' + p.username, (p.name || p.username) + ' on Stashd'); };
       var sb2 = document.getElementById('settingsBtn'); if (sb2) sb2.onclick = openMenu;
@@ -2227,7 +2320,10 @@
           sb.from('boards').select('id,name,user_id,save_count').eq('visibility', 'public').ilike('name', '%' + v + '%').order('save_count', { ascending: false }).limit(12)
         ]);
         if (my !== seq) return;
-        var people = (rr[0].data || []).filter(function (p) { return !user || p.id !== user.id; }), bs = rr[1].data || [];
+        var bm = await blockMap();
+        if (my !== seq) return;
+        var people = (rr[0].data || []).filter(function (p) { return (!user || p.id !== user.id) && !bm.has(p.id); }),
+          bs = (rr[1].data || []).filter(function (b) { return !bm.has(b.user_id); });
         res.innerHTML = (people.length ? '<h2 class="sec">People</h2><div class="people">' + people.map(function (p) { return personRow(p); }).join('') + '</div>' : '') +
           (bs.length ? '<h2 class="sec">Boards</h2><div class="people">' + bs.map(function (b) {
             return '<button class="person" type="button" data-bid="' + esc(b.id) + '"><span class="av">' + esc(b.name.charAt(0).toUpperCase()) + '</span><span><b>' + esc(b.name) + '</b><small>' + (b.save_count || 0) + ' saves</small></span></button>';
@@ -2240,7 +2336,8 @@
 
     var r = await sb.from('boards').select('id,name,user_id,save_count,created_at').eq('visibility', 'public').neq('user_id', user ? user.id : '00000000-0000-0000-0000-000000000000')
       .order('save_count', { ascending: false }).order('created_at', { ascending: false }).limit(40);
-    var boards = r.data || [];
+    var bm0 = await blockMap();
+    var boards = (r.data || []).filter(function (b) { return !bm0.has(b.user_id); });
     var covers = await boardCovers(boards.map(function (b) { return b.id; }));
     boards = boards.filter(function (b) { return covers[b.id] && covers[b.id].n; });
     var owners = {};
