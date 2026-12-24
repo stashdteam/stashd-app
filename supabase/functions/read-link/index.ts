@@ -85,11 +85,14 @@ function num(v: unknown): number | null {
 }
 function symbolCurrency(s: string) { return /£/.test(s) ? "GBP" : /€/.test(s) ? "EUR" : /\$/.test(s) ? "USD" : ""; }
 // Up to 10 different photos; drops repeats of the same image at another size (?width=…) and tiny icons.
+// Store back offices: their photo addresses don't open for shoppers (Sephora: bkwk-prd.my.commercecloud.salesforce.com).
+const BAD_HOST = /^https?:\/\/[^/]*(commercecloud\.salesforce\.com|\.demandware\.net|sandbox|staging|localhost)[/:]/i;
 export function uniqImages(list: string[]): string[] {
   const seen = new Set<string>(), out: string[] = [];
   for (const u of list) {
-    if (!u || /\.svg(\?|$)|logo|icon|sprite|placeholder/i.test(u)) continue;
-    const key = u.replace(/^https?:/, "").replace(/[?#].*$/, "").replace(/_(\d+x\d*|\d*x\d+|small|medium|large|grande|compact|master)(?=\.\w+$)/i, "");
+    if (!u || /\.svg(\?|$)|logo|icon|sprite|placeholder/i.test(u) || BAD_HOST.test(u)) continue;
+    // The same photo on two addresses (image server and the store's back office) counts once: compare the file.
+    const key = u.replace(/^https?:/, "").replace(/[?#].*$/, "").replace(/_(\d+x\d*|\d*x\d+|small|medium|large|grande|compact|master)(?=\.\w+$)/i, "").split("/").slice(-2).join("/");
     if (seen.has(key)) continue;
     seen.add(key); out.push(u);
     if (out.length >= 10) break;
@@ -254,8 +257,11 @@ function saleAndGallery(html: string, base: URL, out: Product) {
     }
     if (best) gal.push(abs(best, base));
   }
-  const codes = (out.image_url || "").replace(/^https?:\/\/[^/]+/, "").match(/\d{6,}/g) || [];
+  const codes = ((out.image_url || "").replace(/^https?:\/\/[^/]+/, "") + " " + base.pathname).match(/\d{6,}/g) || [];
   if (!codes.length) return;                          // without a product code we can't tell its photos from others
+  // Photos listed only in the page's own data (e.g. Sephora's Next.js data: "https:\/\/…\/P1000215657_2.jpg?sw=1248\u0026…").
+  const data = html.replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+  for (const m of data.matchAll(/https:\/\/[^"'\s\\<>]+?\.(?:jpe?g|png|webp)(?:\?[^"'\s\\<>]*)?/gi)) gal.push(m[0]);
   const same = gal.filter((u) => codes.some((c) => u.includes(c)));
   if (same.length) out.images = uniqImages([out.image_url || ""].concat(out.images || [], same));
 }
@@ -335,6 +341,7 @@ export function parseHtml(html: string, base: URL): Product {
   if (out.was_price != null && out.price != null && out.was_price <= out.price) out.was_price = null;
   out.images = out.amazon ? out.images : uniqImages([out.image_url || ""].concat(out.images || [], ogImgs));
   delete out.amazon;
+  if (!out.image_url || BAD_HOST.test(out.image_url)) out.image_url = (out.images || [])[0] || "";   // never a cover that won't open
   out.title = (out.title || "").slice(0, 200);
   out.ok = !!out.title && !/access denied|just a moment|attention required|robot|captcha/i.test(out.title);
   return out;

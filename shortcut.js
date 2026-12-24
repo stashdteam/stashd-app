@@ -5,6 +5,9 @@
 var STASHD = 'https://stashdteam.github.io/stashd-app/';
 
 var SKIP = '[class*="related" i], [class*="recommend" i], [class*="sponsor" i], [class*="similar" i], [class*="upsell" i], [class*="recently" i], [class*="cross-sell" i], [class*="you-may" i], [id*="related" i], [id*="recommend" i], [id*="sims" i], aside, footer, nav';
+/* Store back offices: their photo addresses don't open for shoppers (a blank first photo), e.g. Sephora's */
+/* bkwk-prd.my.commercecloud.salesforce.com. */
+var BAD_HOST = /^https?:\/\/[^/]*(commercecloud\.salesforce\.com|\.demandware\.net|sandbox|staging|localhost)[/:]/i;
 var BAD_IMG = /^data:|\.svg(\?|$)|logo|icon|sprite|blank\.|placeholder|spacer|transparent|loading|lazy-?load|1x1|pixel|badge|flag/i;
 function stashdQ(s) { var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; }
 function stashdTxt(e) { return e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
@@ -229,27 +232,29 @@ function stashdRead() {
     document.querySelectorAll('main img, [class*="product" i] img, [class*="gallery" i] img, [class*="slider" i] img, [class*="swiper" i] img, [class*="carousel" i] img, [class*="zoom" i] img, [class*="media" i] img, picture img').forEach(function (el) {
       if (el.closest(SKIP)) return;   /* other products: related, recommended, sponsored, recently viewed */
       var box = el.getBoundingClientRect();
-      var big = el.naturalWidth >= 300 || (!el.complete || !el.naturalWidth ? box.width >= 120 || el.hasAttribute('data-src') || el.hasAttribute('data-srcset') : false);
+      var big = el.naturalWidth >= 300 || box.width >= 200 || (!el.complete || !el.naturalWidth ? box.width >= 120 || el.hasAttribute('data-src') || el.hasAttribute('data-srcset') : false);
       if (big) gal.push(stashdImgSrc(el));
     });
     /* <picture> galleries often keep the real photo only in <source srcset> (the <img> is a blank placeholder). */
     document.querySelectorAll('picture source[srcset], picture source[data-srcset]').forEach(function (el) {
       if (!el.closest(SKIP)) gal.push(stashdImgSrc(el));
     });
-    /* Keep the photos that carry the same product code as the main photo (e.g. R04705314, 13450471). */
-    var codes = (stashdAbs(r.i || imgs[0] || '').replace(/^https?:\/\/[^/]+/, '').match(/\d{6,}/g) || []);
+    /* Keep the photos that carry the same product code as the main photo or the page address */
+    /* (e.g. R04705314, 13450471; Sephora: P1000215657_2.jpg). */
+    var codes = (stashdAbs(r.i || imgs[0] || '').replace(/^https?:\/\/[^/]+/, '') + ' ' + location.pathname).match(/\d{6,}/g) || [];
     var same = gal.filter(function (u) { return codes.some(function (c) { return u.indexOf(c) >= 0; }); });
     imgs = imgs.concat(same.length ? same : gal);
   }
   var seen = {};
   r.im = imgs.map(stashdAbs).filter(function (u) {
-    if (!u || BAD_IMG.test(u)) return false;
-    var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '');
+    if (!u || BAD_IMG.test(u) || BAD_HOST.test(u)) return false;
+    /* The same photo on two addresses (store's image server and its back office) counts once: compare the file. */
+    var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '').split('/').slice(-2).join('/');
     if (seen[k]) return false; seen[k] = 1; return true;
   }).slice(0, 10);
   /* The cover must be a real, full web address (some stores give "/images/\u2026" or "//cdn\u2026"). */
   r.i = stashdAbs(r.i);
-  if (!r.i || BAD_IMG.test(r.i)) r.i = r.im[0] || '';
+  if (!r.i || BAD_IMG.test(r.i) || BAD_HOST.test(r.i)) r.i = r.im[0] || '';
   if (!az && r.s == null) r.s = /\b(sold out|out of stock|agotado|nicht verf\u00fcgbar|\u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631|\u0646\u0641\u0630\u062a \u0627\u0644\u0643\u0645\u064a\u0629)\b/i.test(stashdTxt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
   return r;
 }

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
+import { photoList, usePhotos } from '@/lib/photos';
 import { boardFor, defaultBoard, FIRST_BOARD_NAME, lastBoard, NEW_BOARD, rememberBoard } from '@/lib/boards';
 import { money, percentOff, useHomeAmount, type Board } from '@/lib/data';
 import { copyItem, recalledItem, shareItemLink } from '@/lib/social';
@@ -28,6 +29,8 @@ export default function LookPage() {
   const homeAmt = useHomeAmount();
   const { width } = useWindowDimensions();
   const it = recalledItem(id);
+  const [photos, failed] = usePhotos(photoList(it));
+  const cover = photos[0];
   const [boards, setBoards] = useState<Board[]>([]);
   const [pick, setPick] = useState(false);
   const [target, setTarget] = useState('');
@@ -92,7 +95,7 @@ export default function LookPage() {
       <SafetyMenu kind="item" targetId={it.id} owner={it.user_id ? { id: it.user_id } : null}
         onBlocked={() => (router.canGoBack() ? router.back() : router.replace('/'))} /></View>}>
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
-        {it.image_url ? <Image source={{ uri: it.image_url }} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
+        {cover ? <Image key={cover} source={{ uri: cover }} onError={() => failed(cover)} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
         <View style={s.body}>
           {it.brand ? <Text style={[s.brand, { color: t.muted }]}>{it.brand}</Text> : null}
           <Text style={[s.title, { color: t.text }]}>{it.title || 'Untitled'}</Text>

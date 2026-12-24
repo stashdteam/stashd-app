@@ -14,6 +14,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { usePageReader } from '@/components/page-reader';
 import { useAuth, useCurrency } from '@/lib/auth';
+import { photoList, usePhotos } from '@/lib/photos';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { rememberBoard } from '@/lib/boards';
 import { money, percentOff, useHomeAmount, type Board, type Item } from '@/lib/data';
@@ -136,7 +137,7 @@ export default function ItemScreen() {
     ]);
   }
 
-  const photos = it ? Array.from(new Set([it.image_url, ...(it.images || [])].filter(Boolean) as string[])) : [];
+  const [photos, failed] = usePhotos(photoList(it));
   const off = it ? percentOff(it) : 0;
 
   return (
@@ -165,7 +166,7 @@ export default function ItemScreen() {
                   showsHorizontalScrollIndicator={false}
                   onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
                   {photos.map((u) => (
-                    <Image key={u} source={{ uri: u }} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} />
+                    <Image key={u} source={{ uri: u }} onError={() => failed(u)} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} />
                   ))}
                 </ScrollView>
                 {photos.length > 1 ? (

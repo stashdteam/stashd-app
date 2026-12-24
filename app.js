@@ -22,7 +22,28 @@
     catch (e) { toast("Couldn't save. This browser's storage is full or blocked."); return false; }
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function safeImg(u) { return /^(https?:\/\/|data:image\/)/i.test(u || '') ? u : ''; }
+  // Store back offices (e.g. Sephora's *.commercecloud.salesforce.com) give photo addresses that don't open for shoppers.
+  var BAD_HOST = /^https?:\/\/[^/]*(commercecloud\.salesforce\.com|\.demandware\.net|sandbox|staging|localhost)[/:]/i;
+  function safeImg(u) { return /^(https?:\/\/|data:image\/)/i.test(u || '') && !BAD_HOST.test(u) ? u : ''; }
+  // A photo that won't load never leaves a blank: cards try the item's next photo, galleries drop it.
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.closest('.ph, .pimg, .track, .bimg')) return;
+    var alt = (img.getAttribute('data-alt') || '').split(' ').filter(Boolean);
+    if (alt.length) { img.setAttribute('data-alt', alt.slice(1).join(' ')); img.src = alt[0]; return; }
+    var track = img.closest('.track');
+    if (track && track.querySelectorAll('img').length > 1) {
+      var hero = track.parentElement, n = Array.prototype.indexOf.call(track.children, img);
+      img.remove();
+      var dots = hero.querySelectorAll('.dots i'); if (dots[n]) dots[n].remove();
+      var left = track.querySelectorAll('img').length, count = hero.querySelector('.count');
+      if (count) count.textContent = '1/' + left;
+      if (left < 2) { var d = hero.querySelector('.dots'); if (d) d.remove(); if (count) count.remove(); }
+      return;
+    }
+    img.style.visibility = 'hidden';
+  }, true);
+  function coverOf(it) { var a = allImages(it); return { img: a[0] || '', alt: a.slice(1, 4).map(encodeURI).join(' ') }; }
   function uid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
@@ -945,8 +966,8 @@
     }, { passive: true });
   }
   function previewHtml(it) {
-    var img = safeImg(it.image_url);
-    return '<div class="preview"><div class="pimg' + (img ? '' : ' none') + '">' + (img ? '<img src="' + esc(img) + '" alt="" referrerpolicy="no-referrer">' : letter(it)) + '</div>' +
+    var cv = coverOf(it), img = cv.img;
+    return '<div class="preview"><div class="pimg' + (img ? '' : ' none') + '">' + (img ? '<img src="' + esc(img) + '" data-alt="' + esc(cv.alt) + '" alt="" referrerpolicy="no-referrer">' : letter(it)) + '</div>' +
       '<div><b>' + esc(it.title || 'Untitled item') + '</b>' + (it.brand ? '<small class="brand">' + esc(it.brand) + '</small>' : '') +
       (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : '') + '</div>' : '') +
       convLine(it) + tagsHtml(it, true) + (allImages(it).length > 1 ? '<small class="pcount">' + allImages(it).length + ' photos</small>' : '') + '</div></div>';
@@ -1908,9 +1929,9 @@
   }
 
   function cardHtml(it) {
-    var img = safeImg(it.image_url);
+    var cv = coverOf(it), img = cv.img;
     return '<button class="card" type="button" data-id="' + esc(it.id) + '">' +
-      '<div class="ph' + (img ? '' : ' none') + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : letter(it)) + tagsHtml(it) + '</div>' +
+      '<div class="ph' + (img ? '' : ' none') + '">' + (img ? '<img src="' + esc(img) + '" data-alt="' + esc(cv.alt) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : letter(it)) + tagsHtml(it) + '</div>' +
       '<div class="meta">' + (it.brand ? '<span class="br">' + esc(it.brand) + '</span>' : '') + '<b>' + esc(it.title || 'Untitled item') + '</b>' +
       (it.price != null ? '<span class="pr">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : '') + '</span>' : '') +
       convLine(it) + (it.in_budget === false ? '<small class="nb">Not in budget</small>' : '') + '</div></button>';

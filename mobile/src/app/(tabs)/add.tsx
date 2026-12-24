@@ -17,6 +17,7 @@ import { money, type Board } from '@/lib/data';
 import { takePending } from '@/lib/pending';
 import { choosePhoto, uploadPhoto } from '@/lib/photo';
 import { convert } from '@/lib/rates';
+import { photoList, usePhotos } from '@/lib/photos';
 import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
@@ -63,6 +64,9 @@ function AddForm({ uid }: { uid: string }) {
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
   const [p, setP] = useState<ReadResult | null>(null);
+  // Photos that load (back-office or broken addresses dropped), so the cover is never blank.
+  const [pPhotos, photoFailed] = usePhotos(photoList(p));
+  const pCover = pPhotos[0] || '';
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState(mine);
@@ -169,12 +173,12 @@ function AddForm({ uid }: { uid: string }) {
     setBusy('save');
     try {
       const boardId = await boardFor(uid, board, newBoard);
-      const image = photo ? await uploadPhoto(uid, photo).catch(() => { throw new Error('Couldn\'t upload the photo. Check your connection and try again.'); }) : p?.image_url || null;
+      const image = photo ? await uploadPhoto(uid, photo).catch(() => { throw new Error('Couldn\'t upload the photo. Check your connection and try again.'); }) : pCover || null;
       const home = n != null && currency !== mine ? await convert(n, currency, mine) : null;
       const r = await supabase.from('items').insert({
         user_id: uid, board_id: boardId, url: manual ? typedLink || null : url, title: title.trim() || null,
         brand: (manual ? brand.trim() : p?.brand) || null, note: note.trim() || null,
-        image_url: image, images: photo ? [image] : p?.images || [], price: n,
+        image_url: image, images: photo ? [image] : pPhotos, price: n,
         was_price: p?.was_price ?? null, currency: n != null ? currency : null,
         home_price: home, home_currency: home != null ? mine : null,
         sold_out: !!p?.sold_out, sizes: p?.sizes || [],
@@ -231,12 +235,12 @@ function AddForm({ uid }: { uid: string }) {
               <View style={s.preview}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={photo || p.image_url ? 'Change photo' : 'Add a photo'}
-                  onPress={() => choosePhoto(setPhoto, setErr, !!(photo || p.image_url))}
-                  style={[s.ph, { backgroundColor: t.surface, borderColor: t.accent }, !(photo || p.image_url) && s.phEmpty]}>
-                  {photo || p.image_url ? (
+                  accessibilityLabel={photo || pCover ? 'Change photo' : 'Add a photo'}
+                  onPress={() => choosePhoto(setPhoto, setErr, !!(photo || pCover))}
+                  style={[s.ph, { backgroundColor: t.surface, borderColor: t.accent }, !(photo || pCover) && s.phEmpty]}>
+                  {photo || pCover ? (
                     <>
-                      <Image source={{ uri: photo || p.image_url }} style={s.img} contentFit="cover" />
+                      <Image key={photo || pCover} source={{ uri: photo || pCover }} style={s.img} contentFit="cover" onError={() => { if (!photo) photoFailed(pCover); }} />
                       <View style={s.phBadge}><Text style={s.phBadgeText}>Change</Text></View>
                     </>
                   ) : (
