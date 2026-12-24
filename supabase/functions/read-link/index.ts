@@ -18,7 +18,7 @@ const MAX_BYTES = 3_000_000;
 type Product = {
   ok: boolean; source?: string; amazon?: boolean; title?: string; brand?: string; image_url?: string; images?: string[];
   price?: number | null; was_price?: number | null; currency?: string; sold_out?: boolean; sizes?: string[];
-  error?: string;
+  error?: string; login?: boolean;
 };
 
 function json(body: unknown, status = 200) {
@@ -267,7 +267,20 @@ function saleAndGallery(html: string, base: URL, out: Product) {
 }
 
 // 2) Any page: product data published for Google (JSON-LD) and social previews (Open Graph)
+// Temu shows products on the web only after signing in: shared links land on login.html?from=<product page>,
+// which still carries the product's photos. Keep those; the price has to be typed.
+function temuLogin(base: URL): Product | null {
+  if (!/(^|\.)temu\.com$/i.test(base.hostname) || !/\/login\.html$/i.test(base.pathname)) return null;
+  try {
+    const from = new URL(base.searchParams.get("from") || "");
+    if (!from.searchParams.get("goods_id")) return null;
+    const images = [from.searchParams.get("thumb_url"), from.searchParams.get("share_img")].filter((u): u is string => !!u && /^https:\/\//.test(u));
+    return { ok: true, login: true, title: "", brand: "Temu", image_url: images[0] || "", images, price: null, was_price: null, currency: "", sold_out: false, sizes: [] };
+  } catch { return null; }
+}
+
 export function parseHtml(html: string, base: URL): Product {
+  const temu = temuLogin(base); if (temu) return temu;
   // Every og:image on the page (stores often list several)
   const ogImgs = [...html.matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|og:image:secure_url|twitter:image)["'][^>]*>/gi)]
     .map((m) => m[0].match(/content=["']([^"']*)["']/i)?.[1] || "").filter(Boolean).map((x) => abs(decode(x), base));

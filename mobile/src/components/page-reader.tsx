@@ -68,7 +68,7 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
       const currency = (r.c || p.currency || w.currency || '').toUpperCase();
       const images: string[] = Array.isArray(r.im) ? r.im : [];
       finish({
-        ok: !!(r.t || p.amount != null),
+        ok: !!(r.t || p.amount != null || (r.login && images.length)), login: !!r.login,
         title: r.t || '', brand: r.b || '', image_url: r.i || images[0] || '', images,
         price: p.amount, was_price: w.amount != null && p.amount != null && w.amount > p.amount ? w.amount : null,
         currency, sold_out: !!r.s, sizes: [],

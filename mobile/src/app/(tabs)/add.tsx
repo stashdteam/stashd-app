@@ -35,6 +35,7 @@ const wait = (ms: number) => new Promise<null>((res) => setTimeout(() => res(nul
 function merge(srv: ReadResult | null, loc: ReadResult | null, preferPhone = false): ReadResult {
   const phoneFirst = has(loc) && (preferPhone || (has(srv) && !!loc!.currency && !!srv!.currency && loc!.currency !== srv!.currency));
   if (has(srv) && !phoneFirst) return srv!;
+  if (loc?.login) return srv?.login || !srv?.ok ? loc : { ...loc, images: srv.images?.length ? srv.images : loc.images };
   if (!loc?.ok) return srv || loc || { ok: false, error: 'error' };
   if (!srv?.ok) return loc;
   const kept = Object.fromEntries(Object.entries(srv).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
@@ -170,7 +171,8 @@ function AddForm({ uid }: { uid: string }) {
     setTitle(r.title || titleFromText(shared || text, u));
     setPrice(r.price != null ? String(r.price) : '');
     setCurrency(cur);
-    if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
+    if (r.login) setHint('Temu only shows prices after you sign in, so Stashd couldn\'t read this one. We kept the photo: add the name and price below.');
+    else if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
     else if (r.price == null) setHint('No price found on this page. Add it below.');
     else setHint('');
   }

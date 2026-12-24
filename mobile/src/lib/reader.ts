@@ -3,6 +3,8 @@ import { supabase } from './supabase';
 export type ReadResult = {
   ok: boolean; error?: string; title?: string; brand?: string; image_url?: string; images?: string[];
   price?: number | null; was_price?: number | null; currency?: string; sold_out?: boolean; sizes?: string[];
+  /** The store showed its sign-in page instead of the product (Temu): only the photo could be read. */
+  login?: boolean;
 };
 
 // Supabase Edge Function shown as "read-link" in the dashboard; its URL name is "clever-worker".

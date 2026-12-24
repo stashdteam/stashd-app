@@ -1148,10 +1148,11 @@
     if (info.currency) it.currency = String(info.currency).toUpperCase();
     else if (guessCurrency(url)) it.currency = guessCurrency(url);
     if (src && src.size) it.size = src.size;
-    if (!it.title) it.title = titleFromUrl(url);
+    if (!it.title && !info.login) it.title = titleFromUrl(url);
     if (!info.ok && it.brand) it.brand = it.brand.charAt(0).toUpperCase() + it.brand.slice(1);
     var needsHelp = !info.ok || it.price == null;
-    var hint = info.blocked ? 'This store blocks automatic reading. We filled in what we could from the link. Add the price (and a photo if you like) below.'
+    var hint = info.login ? 'Temu only shows prices after you sign in, so Stashd couldn\'t read this one. We kept the photo: add the name and price below.'
+      : info.blocked ? 'This store blocks automatic reading. We filled in what we could from the link. Add the price (and a photo if you like) below.'
       : !info.ok ? "Couldn't read this page automatically. Add the details below."
       : it.price == null ? 'Got the basics. Add the price below so it counts in your total.' : '';
 

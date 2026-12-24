@@ -174,7 +174,19 @@ function stashdAmazon(r) {
   return out.slice(0, 10);
 }
 
+// Temu shows products on the web only after signing in: shared links land on login.html?from=<product page>.
+// That address still carries the product's photos (thumb_url, share_img), so keep those; the price needs typing.
+function stashdTemuLogin() {
+  if (!/(^|\.)temu\.com$/i.test(location.hostname) || !/\/login\.html$/i.test(location.pathname)) return null;
+  try {
+    var from = new URL(new URL(location.href).searchParams.get('from') || '');
+    if (!from.searchParams.get('goods_id')) return null;
+    var im = [from.searchParams.get('thumb_url'), from.searchParams.get('share_img')].filter(function (u) { return /^https:\/\//.test(u || ''); });
+    return { u: from.href, t: '', b: 'Temu', i: im[0] || '', p: '', c: '', s: false, vis: true, im: im, login: 'temu' };
+  } catch (e) { return null; }
+}
 function stashdRead() {
+  var temu = stashdTemuLogin(); if (temu) return temu;
   var imgs = [];
   var r = {
     u: location.href,
