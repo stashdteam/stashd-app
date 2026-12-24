@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { WEBSITE } from '@/lib/config';
 import { blockedPeople, setBlock } from '@/lib/safety';
+import { STORES, hostOf, useConnectedStores } from '@/lib/stores';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import { fmtDate, nextUsernameChange, useUsernameCheck } from '@/lib/username';
@@ -135,6 +136,8 @@ export default function Settings() {
           {msg ? <Text style={[s.ok, { color: t.text }]}>{msg}</Text> : null}
           <Button title="Save" onPress={save} busy={busy} />
 
+          <ConnectedStores />
+
           <View style={[s.section, { borderTopColor: t.line }]}>
             <Text style={[s.small, { color: t.muted }]}>Signed in as</Text>
             <Text style={[s.value, { color: t.text }]}>{session?.user.email}</Text>
@@ -203,7 +206,67 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
+/** Connected stores: open a store inside Stashd once so the phone reader sees your country / sign-in. */
+function ConnectedStores() {
+  const t = useTheme();
+  const { saved } = useConnectedStores();
+  const [adding, setAdding] = useState(false);
+  const [site, setSite] = useState('');
+  const [siteErr, setSiteErr] = useState('');
+  const open = (key: string, name: string, url: string) => router.push({ pathname: '/connect', params: { key, name, url } });
+  const extra = Object.keys(saved).filter((k) => k.startsWith('site:'));
+  function addSite() {
+    const raw = site.trim();
+    const h = hostOf(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
+    if (!h || !h.includes('.')) { setSiteErr('Type the store\'s web address, like shop.com'); return; }
+    setSiteErr(''); setAdding(false); setSite('');
+    open('site:' + h, h, 'https://' + h + '/');
+  }
+  const row = (key: string, name: string, sub: string, url: string, last = false) => {
+    const on = !!saved[key];
+    return (
+      <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${on ? 'Reconnect' : 'Connect'} ${name}`} onPress={() => open(key, name, url)}
+        style={[s.storeRow, { borderBottomColor: t.line }, last && { borderBottomWidth: 0 }]}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={[s.storeName, { color: t.text }]}>{name}</Text>
+          <Text style={[s.storeSub, { color: t.muted }]}>{on ? `Connected ${new Date(saved[key].at).toLocaleDateString()} · tap to change` : sub}</Text>
+        </View>
+        <Text style={[s.storeAct, { color: t.accent }]}>{on ? 'Connected' : 'Connect ›'}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={[s.section, { borderTopColor: t.line }]}>
+      <Text style={[s.small, { color: t.muted }]}>Connected stores</Text>
+      <Text style={[s.help, { color: t.muted, marginTop: 2, marginBottom: 6 }]}>
+        Some stores only show your prices once you pick your country or sign in. Do it once here and Stashd reads your prices on this phone.
+      </Text>
+      {STORES.map((st) => row(st.key, st.name, st.why, st.url))}
+      {extra.map((k) => row(k, saved[k].name, '', saved[k].url))}
+      {adding ? (
+        <View style={{ paddingTop: 10 }}>
+          <Field label="Store web address" value={site} onChangeText={setSite} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="shop.com" />
+          {siteErr ? <Text style={s.err}>{siteErr}</Text> : null}
+          <Button title="Open store" onPress={addSite} />
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={[s.storeRow, { borderBottomWidth: 0 }]}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={[s.storeName, { color: t.text }]}>Another store</Text>
+            <Text style={[s.storeSub, { color: t.muted }]}>Any shop that asks you to sign in</Text>
+          </View>
+          <Text style={[s.storeAct, { color: t.accent }]}>Add ›</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  storeRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  storeName: { fontSize: 16 },
+  storeSub: { fontSize: 12, marginTop: 2 },
+  storeAct: { fontSize: 12, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase' },
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth },
   back: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },

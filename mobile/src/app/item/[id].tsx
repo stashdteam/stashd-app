@@ -195,7 +195,7 @@ export default function ItemScreen() {
                   ≈ {money(homeAmt(it), mine, true)}
                 </Text>
               ) : null}
-              {isShein(it.url) ? <Text style={[s.checked, { color: t.muted, marginBottom: 4 }]}>{sheinNote(mine)}</Text> : null}
+              {isShein(it.url) && it.currency === 'USD' ? <Text style={[s.checked, { color: t.muted, marginBottom: 4 }]}>{sheinNote(mine)}</Text> : null}
 
               {it.url ? (
                 // Price checks only for items with a store link (not ones added by hand).

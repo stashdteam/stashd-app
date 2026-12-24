@@ -1121,7 +1121,7 @@
   // A product link without what changes between shares: https/www, tracking parameters, #part, trailing slash.
   // Shein links open Shein's international site, which always shows US dollars (whatever country the Shein app is set to).
   function isShein(u) { try { return /(^|\.)shein\.com$/i.test(new URL(String(u)).hostname); } catch (e) { return false; } }
-  function sheinNote() { var m = myCurrency(); return 'Shein links always show prices in US dollars, so Stashd saves the USD price and converts it to your currency' + (m && m !== 'USD' ? ' (' + m + ')' : '') + '.'; }
+  function sheinNote() { var m = myCurrency(); return 'Shein links show prices in US dollars here, so Stashd saves the USD price and converts it to your currency' + (m && m !== 'USD' ? ' (' + m + ')' : '') + '. For your own prices, connect Shein in the Stashd app (Settings, Connected stores).'; }
   function linkKey(u) {
     try { var x = new URL(String(u).trim()); return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch (e) { return ''; }
   }
@@ -1151,7 +1151,7 @@
     if (!it.title && !info.login) it.title = titleFromUrl(url);
     if (!info.ok && it.brand) it.brand = it.brand.charAt(0).toUpperCase() + it.brand.slice(1);
     var needsHelp = !info.ok || it.price == null;
-    var hint = info.login ? 'Temu only shows prices after you sign in, so Stashd couldn\'t read this one. We kept the photo: add the name and price below.'
+    var hint = info.login ? 'Temu only shows prices after you sign in. We kept the photo: add the name and price below. Tip: in the Stashd app, connect Temu once (Settings, Connected stores) and it reads your prices.'
       : info.blocked ? 'This store blocks automatic reading. We filled in what we could from the link. Add the price (and a photo if you like) below.'
       : !info.ok ? "Couldn't read this page automatically. Add the details below."
       : it.price == null ? 'Got the basics. Add the price below so it counts in your total.' : '';
@@ -1277,7 +1277,7 @@
     function paint() {
       head.innerHTML = '<h2 style="margin-right:0">' + esc(it.title || 'Untitled item') + '</h2>' +
         '<p class="muted"><span class="brand">' + esc(it.brand) + '</span>' + (it.board_id ? ' · ' + esc(boardName(it.board_id)) : '') + '</p>' +
-        (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : it.was_price != null && it.was_price < it.price ? '<span class="rose">was ' + esc(fmt(it.was_price)) + ' ↑</span>' : '') + '</div>' : '') + convLine(it) + (isShein(it.url) ? '<small class="conv1" style="display:block">' + esc(sheinNote()) + '</small>' : '');
+        (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : it.was_price != null && it.was_price < it.price ? '<span class="rose">was ' + esc(fmt(it.was_price)) + ' ↑</span>' : '') + '</div>' : '') + convLine(it) + (isShein(it.url) && it.currency === 'USD' ? '<small class="conv1" style="display:block">' + esc(sheinNote()) + '</small>' : '');
       var t = hero.querySelector('.tags'); if (t) t.remove(); hero.insertAdjacentHTML('beforeend', tagsHtml(it));
       bb.textContent = it.bought ? '↩ Move to To buy' : '✓ Mark as bought';
     }
@@ -1398,6 +1398,7 @@
       '<label class="field"><span>Your currency</span><select id="curSel">' + CURRENCIES.map(function (c) { return '<option' + (c === user.currency ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
       '<div class="stack">' +
         '<button class="btn block" type="button" id="mSetup">Set up Share to Stashd</button>' +
+        '<p class="fine" style="margin:-.2rem 0 .4rem">Shein or Temu prices wrong? These stores only show your prices once you pick your country or sign in. On iPhone, save with the Safari Shortcut (it uses your own Safari), or connect the store in the Stashd app: Settings, Connected stores.</p>' +
         (CLOUD ? '<button class="btn block" type="button" id="mBlocked">Blocked accounts</button>' : '') +
         '<a class="btn block" href="support.html">Help and contact</a>' +
         '<div class="row"><a class="btn" href="terms.html">Terms of use</a><a class="btn" href="privacy.html">Privacy policy</a></div>' +

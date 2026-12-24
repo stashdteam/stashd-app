@@ -20,6 +20,7 @@ import { convert } from '@/lib/rates';
 import { findStashed, type Stashed } from '@/lib/duplicates';
 import { photoList, usePhotos } from '@/lib/photos';
 import { isShein, sheinNote } from '@/lib/reader';
+import { storeFor, useConnectedStores } from '@/lib/stores';
 import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
@@ -85,6 +86,18 @@ function AddForm({ uid }: { uid: string }) {
   const [photo, setPhoto] = useState('');
   const [nameErr, setNameErr] = useState('');
   const [hint, setHint] = useState('');
+  const { saved: connected } = useConnectedStores();
+  const store = url && !manual ? storeFor(url, connected) : null;
+  const storeOn = !!store && !!connected[store.key];
+  const connectStore = () => store && router.push({ pathname: '/connect', params: { key: store.key, name: store.name, url: store.url } });
+  // Coming back from Connect: read the same link again with the new country / sign-in.
+  const connectedAt = store ? connected[store.key]?.at : undefined;
+  const lastAt = useRef(connectedAt);
+  useEffect(() => {
+    if (connectedAt && connectedAt !== lastAt.current && url && busy !== 'read') read(url);
+    lastAt.current = connectedAt;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectedAt]);
   const [err, setErr] = useState('');
 
   // A link shared from another app (share menu) is read straight away.
@@ -155,7 +168,8 @@ function AddForm({ uid }: { uid: string }) {
     let srv: ReadResult | null = null;
     let loc: ReadResult | null = null;
     const first = await Promise.race([server.then((x) => { srv = x; return 's'; }), phone.then((x) => { loc = x; return 'p'; })]);
-    const local = pricesByLocation(u);
+    const st = storeFor(u, connected);
+    const local = pricesByLocation(u) || (!!st && !!connected[st.key]);
     if (first === 's') {
       if (has(srv) && !local) cancelPhone(); else loc = await phone;
     } else if (has(loc)) {
@@ -171,7 +185,7 @@ function AddForm({ uid }: { uid: string }) {
     setTitle(r.title || titleFromText(shared || text, u));
     setPrice(r.price != null ? String(r.price) : '');
     setCurrency(cur);
-    if (r.login) setHint('Temu only shows prices after you sign in, so Stashd couldn\'t read this one. We kept the photo: add the name and price below.');
+    if (r.login) setHint('Temu only shows prices after you sign in. We kept the photo: add the name and price below, or');
     else if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
     else if (r.price == null) setHint('No price found on this page. Add it below.');
     else setHint('');
@@ -289,8 +303,18 @@ function AddForm({ uid }: { uid: string }) {
                   <Text style={[s.dupLink, { color: t.accent }]}>Open it</Text>
                 </Pressable>
               ) : null}
-              {!manual && isShein(url) ? <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{sheinNote(mine)}</Text> : null}
-              {hint ? <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{hint}</Text> : null}
+              {!manual && isShein(url) && !storeOn ? (
+                <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>
+                  Shein shows US dollars until you pick your country. <Text style={[s.dupLink, { color: t.accent }]} onPress={connectStore}>Connect Shein</Text> once and Stashd reads your own prices. For now we convert the USD price to {mine}.
+                </Text>
+              ) : !manual && isShein(url) && p?.currency === 'USD' ? (
+                <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{sheinNote(mine)}</Text>
+              ) : null}
+              {hint ? (
+                <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>
+                  {hint}{p?.login && store ? <>{' '}<Text style={[s.dupLink, { color: t.accent }]} onPress={connectStore}>{storeOn ? `Sign in to ${store.name} again` : `Connect ${store.name}`}</Text>{storeOn ? '' : ' once and Stashd reads your prices.'}</> : null}
+                </Text>
+              ) : null}
               <Field label={manual ? 'Name (needed)' : 'Name'} value={title} onChangeText={(v) => { setTitle(v); if (v.trim()) setNameErr(''); }} error={nameErr} placeholder={manual ? 'e.g. Linen shirt in sand' : undefined} maxLength={140} returnKeyType="next" />
               {manual ? <Field label="Store (optional)" value={brand} onChangeText={setBrand} placeholder="e.g. Zara" maxLength={60} autoCapitalize="words" /> : null}
               <Field label={manual ? 'Price (optional)' : 'Price'} value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
