@@ -274,4 +274,5 @@ rep.globals = (all.match(/(window\.[A-Za-z_$][\w$]*|__NEXT_DATA__|__NUXT__|drupa
 rep.dataPrices = (all.match(/"[A-Za-z_]*[Pp]rice[A-Za-z_]*"\s*:\s*("[^"]{0,24}"|[\d.]+|\{[^{}]{0,80})/g) || []).slice(0, 16);
 rep.dataImgs = (all.match(/https?:\\?\/\\?\/[^"'\s]{5,120}\.(?:jpe?g|png|webp)[^"'\s]{0,40}/gi) || []).slice(0, 8);
 var out = JSON.stringify(rep); if (out.length > 9000) out = out.slice(0, 9000) + '\u2026';
-completion('STASHD PAGE CHECK ' + out);
+/* Plain letters and numbers only (base64), so the clipboard and chat apps can't turn it into a link or cut it. */
+completion('STASHDCHECK' + btoa(unescape(encodeURIComponent(out))));
