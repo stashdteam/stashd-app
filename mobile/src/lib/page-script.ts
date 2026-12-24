@@ -14,8 +14,8 @@ ${PAGE_CORE}
     tries++;
     var r = stashdRead();
     // Send as soon as the price shown on screen is found. A price only from the page's data waits ~3 s
-    // for the screen price (sales often show only there); anything else gets up to ~10 s.
-    if (r.vis || (r.p && tries >= 6) || ((r.p || r.pt) && tries >= 12) || tries >= 20) window.ReactNativeWebView.postMessage(JSON.stringify(r));
+    // for the screen price (sales often show only there); anything else gets up to ~18 s (Temu and Shein fill in slowly).
+    if (r.vis || (r.p && tries >= 6) || ((r.p || r.pt) && tries >= 12) || tries >= 36) window.ReactNativeWebView.postMessage(JSON.stringify(r));
     else setTimeout(tick, 500);
   }
   if (document.readyState !== 'loading') setTimeout(tick, 150);

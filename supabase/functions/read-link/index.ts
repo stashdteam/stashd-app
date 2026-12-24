@@ -270,9 +270,9 @@ function saleAndGallery(html: string, base: URL, out: Product) {
 // Temu shows products on the web only after signing in: shared links land on login.html?from=<product page>,
 // which still carries the product's photos. Keep those; the price has to be typed.
 function temuLogin(base: URL): Product | null {
-  if (!/(^|\.)temu\.com$/i.test(base.hostname) || !/\/login\.html$/i.test(base.pathname)) return null;
+  if (!/(^|\.)temu\.com$/i.test(base.hostname)) return null;
   try {
-    const from = new URL(base.searchParams.get("from") || "");
+    const from = /\/login\.html$/i.test(base.pathname) ? new URL(base.searchParams.get("from") || "") : base;
     if (!from.searchParams.get("goods_id")) return null;
     const images = [from.searchParams.get("thumb_url"), from.searchParams.get("share_img")].filter((u): u is string => !!u && /^https:\/\//.test(u));
     return { ok: true, login: true, title: "", brand: "Temu", image_url: images[0] || "", images, price: null, was_price: null, currency: "", sold_out: false, sizes: [] };
@@ -363,6 +363,8 @@ export function parseHtml(html: string, base: URL): Product {
 export async function readLink(u: URL): Promise<Product> {
   const s = await shopify(u).catch(() => null);
   if (s) return s;
+  // Temu blocks servers and hides prices until you sign in: take the photos the link itself carries.
+  const tm = temuLogin(u); if (tm) return tm;
   const r = await get(u, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8");
   if (!r) return { ok: false, error: "unreachable" };
   if (r.status === 403 || r.status === 429 || r.status === 503) return { ok: false, error: "blocked" };

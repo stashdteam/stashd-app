@@ -20,7 +20,8 @@ import { convert } from '@/lib/rates';
 import { findStashed, type Stashed } from '@/lib/duplicates';
 import { photoList, usePhotos } from '@/lib/photos';
 import { isShein, sheinNote } from '@/lib/reader';
-import { storeFor, useConnectedStores } from '@/lib/stores';
+import { onMyShein, storeFor, useConnectedStores } from '@/lib/stores';
+import { isTemu, temuPhotos } from '@/lib/reader';
 import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
@@ -88,7 +89,7 @@ function AddForm({ uid }: { uid: string }) {
   const [hint, setHint] = useState('');
   const { saved: connected } = useConnectedStores();
   const store = url && !manual ? storeFor(url, connected) : null;
-  const storeOn = !!store && !!connected[store.key];
+  const storeOn = !!store && !!connected[store.key] && connected[store.key].ok !== false;
   const connectStore = () => store && router.push({ pathname: '/connect', params: { key: store.key, name: store.name, url: store.url } });
   // Coming back from Connect: read the same link again with the new country / sign-in.
   const connectedAt = store ? connected[store.key]?.at : undefined;
@@ -164,12 +165,14 @@ function AddForm({ uid }: { uid: string }) {
     // Stashd's server reader and the on-phone reader (for stores that block servers, like Zara
     // or Selfridges) start together; the first one with a price wins, so nobody waits twice.
     const server = readLink(u);
-    const phone = readOnPhone(u);
+    const st0 = storeFor(u, connected);
+    const slow = pricesByLocation(u) || (!!st0 && !!connected[st0.key]);
+    const phone = readOnPhone(onMyShein(u, connected), slow ? 30000 : 20000);
     let srv: ReadResult | null = null;
     let loc: ReadResult | null = null;
     const first = await Promise.race([server.then((x) => { srv = x; return 's'; }), phone.then((x) => { loc = x; return 'p'; })]);
     const st = storeFor(u, connected);
-    const local = pricesByLocation(u) || (!!st && !!connected[st.key]);
+    const local = pricesByLocation(u) || (!!st && !!connected[st.key] && connected[st.key].ok !== false);
     if (first === 's') {
       if (has(srv) && !local) cancelPhone(); else loc = await phone;
     } else if (has(loc)) {
@@ -177,7 +180,13 @@ function AddForm({ uid }: { uid: string }) {
     } else {
       srv = await server;
     }
-    const r = merge(srv, loc, local);
+    let r = merge(srv, loc, local);
+    // Temu: the link itself carries the product photos, so there's always a photo.
+    const tp = isTemu(u) ? temuPhotos(u) : [];
+    if (tp.length && (r.price == null || !r.images?.length)) {
+      r = { ...r, ok: true, brand: r.brand || 'Temu', login: r.price == null || r.login,
+        images: r.images?.length ? r.images : tp, image_url: r.image_url || tp[0] };
+    }
     setBusy('');
     const cur = r.currency || currencyFromHost(u) || mine;
     setP(r);
@@ -185,7 +194,10 @@ function AddForm({ uid }: { uid: string }) {
     setTitle(r.title || titleFromText(shared || text, u));
     setPrice(r.price != null ? String(r.price) : '');
     setCurrency(cur);
-    if (r.login) setHint('Temu only shows prices after you sign in. We kept the photo: add the name and price below, or');
+    const stOn = !!st && !!connected[st.key] && connected[st.key].ok !== false;
+    const sawLogin = !!(loc as ReadResult | null)?.login;
+    if (r.login && stOn && !sawLogin) setHint('Temu didn\'t show Stashd a price this time. We kept the photo: add the name and price below, and send a page report (at the bottom) so we can fix it.');
+    else if (r.login) setHint('Temu only shows prices after you sign in. We kept the photo: add the name and price below, or');
     else if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
     else if (r.price == null) setHint('No price found on this page. Add it below.');
     else setHint('');
@@ -312,7 +324,7 @@ function AddForm({ uid }: { uid: string }) {
               ) : null}
               {hint ? (
                 <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>
-                  {hint}{p?.login && store ? <>{' '}<Text style={[s.dupLink, { color: t.accent }]} onPress={connectStore}>{storeOn ? `Sign in to ${store.name} again` : `Connect ${store.name}`}</Text>{storeOn ? '' : ' once and Stashd reads your prices.'}</> : null}
+                  {hint}{p?.login && store && hint.endsWith(', or') ? <>{' '}<Text style={[s.dupLink, { color: t.accent }]} onPress={connectStore}>{storeOn ? `Sign in to ${store.name} again` : `Connect ${store.name}`}</Text>{storeOn ? '' : ' once and Stashd reads your prices.'}</> : null}
                 </Text>
               ) : null}
               <Field label={manual ? 'Name (needed)' : 'Name'} value={title} onChangeText={(v) => { setTitle(v); if (v.trim()) setNameErr(''); }} error={nameErr} placeholder={manual ? 'e.g. Linen shirt in sand' : undefined} maxLength={140} returnKeyType="next" />

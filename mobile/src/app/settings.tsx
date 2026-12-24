@@ -223,13 +223,15 @@ function ConnectedStores() {
     open('site:' + h, h, 'https://' + h + '/');
   }
   const row = (key: string, name: string, sub: string, url: string, last = false) => {
-    const on = !!saved[key];
+    const c = saved[key];
+    const on = !!c && c.ok !== false;
+    const sub2 = !c ? sub : c.ok === false ? 'Not connected yet · tap to try again' : `Connected${c.detail ? ' · ' + c.detail : ''} · tap to change`;
     return (
       <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${on ? 'Reconnect' : 'Connect'} ${name}`} onPress={() => open(key, name, url)}
         style={[s.storeRow, { borderBottomColor: t.line }, last && { borderBottomWidth: 0 }]}>
         <View style={{ flex: 1, paddingRight: 12 }}>
           <Text style={[s.storeName, { color: t.text }]}>{name}</Text>
-          <Text style={[s.storeSub, { color: t.muted }]}>{on ? `Connected ${new Date(saved[key].at).toLocaleDateString()} · tap to change` : sub}</Text>
+          <Text style={[s.storeSub, { color: t.muted }]}>{sub2}</Text>
         </View>
         <Text style={[s.storeAct, { color: t.accent }]}>{on ? 'Connected' : 'Connect ›'}</Text>
       </Pressable>

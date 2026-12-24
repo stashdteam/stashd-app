@@ -63,6 +63,18 @@ export function isShein(url?: string | null) {
 export const sheinNote = (mine: string) =>
   `Shein links always show prices in US dollars, so Stashd saves the USD price and converts it to your currency${mine && mine !== 'USD' ? ` (${mine})` : ''}.`;
 
+/** Temu links carry the product's photos (thumb_url, share_img), also inside a sign-in page's ?from=. */
+export function temuPhotos(url: string): string[] {
+  try {
+    let u = new URL(url);
+    if (!/(^|\.)temu\.com$/i.test(u.hostname)) return [];
+    if (/\/login\.html$/i.test(u.pathname)) u = new URL(u.searchParams.get('from') || '');
+    if (!u.searchParams.get('goods_id')) return [];
+    return [u.searchParams.get('thumb_url'), u.searchParams.get('share_img')].filter((x): x is string => !!x && /^https:\/\//.test(x));
+  } catch { return []; }
+}
+export const isTemu = (url: string) => { try { return /(^|\.)temu\.com$/i.test(new URL(url).hostname); } catch { return false; } };
+
 export function pricesByLocation(url: string) {
   let h = ''; try { h = new URL(url).hostname.toLowerCase(); } catch { return false; }
   return /(^|\.)(shein|temu|aliexpress|hm|zara|bershka|pullandbear|stradivarius|massimodutti|oysho|mango|asos|nike|adidas|puma|farfetch|net-a-porter|mytheresa|ssense|uniqlo|cosstores|arket|stories|sephora|gap|newlook|boohoo|prettylittlething|shopbop|revolve|amazon|noon|namshi|6thstreet|ounass|levelshoes)\./.test(h + '.')

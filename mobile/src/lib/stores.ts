@@ -7,14 +7,18 @@ import { useCallback, useEffect, useState } from 'react';
  * store inside Stashd once; the page's cookies stay on the phone and the hidden on-phone reader
  * uses them afterwards. Stashd never sees the password.
  */
-export type Store = { key: string; name: string; url: string; host: RegExp; why: string };
+export type Store = { key: string; name: string; url: string; host: RegExp; why: string; tip: string };
 
 export const STORES: Store[] = [
-  { key: 'shein', name: 'Shein', url: 'https://m.shein.com/', host: /(^|\.)shein\.com$/i, why: 'Pick your country and currency' },
-  { key: 'temu', name: 'Temu', url: 'https://www.temu.com/', host: /(^|\.)temu\.com$/i, why: 'Shows prices after you sign in' },
+  { key: 'shein', name: 'Shein', url: 'https://m.shein.com/', host: /(^|\.)shein\.com$/i, why: 'Pick your country and currency',
+    tip: 'Pick your country and currency in Shein (menu, then Ship to). No need to sign in. Then tap Done.' },
+  { key: 'temu', name: 'Temu', url: 'https://www.temu.com/login.html', host: /(^|\.)temu\.com$/i, why: 'Shows prices after you sign in',
+    tip: 'Sign in with your email or phone number, then tap Done. Google, Apple and Facebook sign-in don\'t work inside other apps.' },
 ];
 
-type Saved = Record<string, { at: string; name: string; url: string }>;
+/** ok: false = the check found you weren't signed in / still on US dollars. detail: e.g. 'AED'. host: the site you ended on. */
+export type Conn = { at: string; name: string; url: string; ok?: boolean; detail?: string; host?: string };
+type Saved = Record<string, Conn>;
 const KEY = 'stashd.connectedStores';
 let mem: Saved | null = null;
 const listeners = new Set<() => void>();
@@ -25,8 +29,10 @@ async function load(): Promise<Saved> {
   return mem!;
 }
 
-export async function markConnected(key: string, name: string, url: string) {
-  const all = { ...(await load()), [key]: { at: new Date().toISOString(), name, url } };
+export const GENERIC_TIP = 'Sign in with your email or phone number, or pick your country, then tap Done. Google and Apple sign-in don\'t work inside other apps.';
+
+export async function markConnected(key: string, name: string, url: string, extra: Partial<Conn> = {}) {
+  const all = { ...(await load()), [key]: { at: new Date().toISOString(), name, url, ok: true, ...extra } };
   mem = all;
   await AsyncStorage.setItem(KEY, JSON.stringify(all)).catch(() => {});
   listeners.forEach((f) => f());
@@ -43,7 +49,18 @@ export function storeFor(url: string | null | undefined, saved: Saved): Store | 
   const known = STORES.find((s) => s.host.test(h));
   if (known) return known;
   const k = Object.keys(saved).find((key) => key.startsWith('site:') && (h === key.slice(5) || h.endsWith('.' + key.slice(5))));
-  return k ? { key: k, name: saved[k].name, url: saved[k].url, host: /$^/, why: '' } : null;
+  return k ? { key: k, name: saved[k].name, url: saved[k].url, host: /$^/, why: '', tip: GENERIC_TIP } : null;
+}
+
+/** For a connected Shein that ended on a country site (e.g. ar.shein.com), read links on that site. */
+export function onMyShein(url: string, saved: Saved) {
+  const c = saved.shein;
+  if (!c || c.ok === false || !c.host || /^(m|www|us)\.shein\.com$/i.test(c.host)) return url;
+  try {
+    const u = new URL(url);
+    if (!/(^|\.)shein\.com$/i.test(u.hostname) || !/-p-\d+/.test(u.pathname) || u.hostname === c.host) return url;
+    u.hostname = c.host; return u.href;
+  } catch { return url; }
 }
 
 /** Connected stores, kept in step across screens. */
@@ -54,6 +71,6 @@ export function useConnectedStores() {
     f(); listeners.add(f);
     return () => { listeners.delete(f); };
   }, []);
-  const isConnected = useCallback((key?: string | null) => !!key && !!saved[key], [saved]);
+  const isConnected = useCallback((key?: string | null) => !!key && !!saved[key] && saved[key].ok !== false, [saved]);
   return { saved, isConnected };
 }

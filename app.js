@@ -1122,6 +1122,14 @@
   // Shein links open Shein's international site, which always shows US dollars (whatever country the Shein app is set to).
   function isShein(u) { try { return /(^|\.)shein\.com$/i.test(new URL(String(u)).hostname); } catch (e) { return false; } }
   function sheinNote() { var m = myCurrency(); return 'Shein links show prices in US dollars here, so Stashd saves the USD price and converts it to your currency' + (m && m !== 'USD' ? ' (' + m + ')' : '') + '. For your own prices, connect Shein in the Stashd app (Settings, Connected stores).'; }
+  function temuPhotos(url) {
+    try {
+      var u = new URL(url); if (!/(^|\.)temu\.com$/i.test(u.hostname)) return [];
+      if (/\/login\.html$/i.test(u.pathname)) u = new URL(u.searchParams.get('from') || '');
+      if (!u.searchParams.get('goods_id')) return [];
+      return [u.searchParams.get('thumb_url'), u.searchParams.get('share_img')].filter(function (x) { return x && /^https:\/\//.test(x); });
+    } catch (e) { return []; }
+  }
   function linkKey(u) {
     try { var x = new URL(String(u).trim()); return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch (e) { return ''; }
   }
@@ -1142,6 +1150,9 @@
       if (!info || !info.ok) info = more;
       else ['image_url', 'images', 'price', 'was_price', 'currency', 'sizes', 'brand'].forEach(function (k) { if ((info[k] == null || info[k] === '') && more[k] != null && more[k] !== '') info[k] = more[k]; });
     }
+    // Temu hides prices until you sign in, but its links carry the product photos.
+    var tp = temuPhotos(url);
+    if (tp.length && (!info || info.price == null)) info = Object.assign({}, info || {}, { ok: true, login: true, brand: (info && info.brand) || 'Temu', image_url: (info && info.image_url) || tp[0], images: (info && info.images && info.images.length) ? info.images : tp });
     if (!document.body.contains(s)) return;
     ['title', 'brand', 'image_url', 'price', 'was_price', 'sold_out', 'sizes', 'images'].forEach(function (k) { if (info[k] != null && info[k] !== '') it[k] = info[k]; });
     it.images = allImages(it).slice(0, 10);

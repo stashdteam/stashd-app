@@ -6,7 +6,7 @@ import { REPORT_SCRIPT } from '@/lib/page-report';
 import { PAGE_SCRIPT, parsePriceText } from '@/lib/page-script';
 import type { ReadResult } from '@/lib/reader';
 
-type Read = (url: string) => Promise<ReadResult>;
+type Read = (url: string, ms?: number) => Promise<ReadResult>;
 const Ctx = createContext<Read>(async () => ({ ok: false, error: 'unavailable' }));
 const CancelCtx = createContext<() => void>(() => {});
 const ReportCtx = createContext<(url: string) => Promise<string>>(async () => '');
@@ -29,13 +29,13 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
     cb?.(r);
   }, []);
 
-  const read = useCallback<Read>((url) => {
+  const read = useCallback<Read>((url, ms = 20000) => {
     if (Platform.OS === 'web') return Promise.resolve({ ok: false, error: 'unavailable' });
     done.current?.({ ok: false, error: 'replaced' });
     return new Promise<ReadResult>((resolve) => {
       done.current = resolve;
       setJob({ url, key: Date.now() });
-      timer.current = setTimeout(() => finish({ ok: false, error: 'timeout' }), 15000);
+      timer.current = setTimeout(() => finish({ ok: false, error: 'timeout' }), ms);
     });
   }, [finish]);
 
