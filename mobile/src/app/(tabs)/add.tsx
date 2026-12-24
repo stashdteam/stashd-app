@@ -17,6 +17,7 @@ import { money, type Board } from '@/lib/data';
 import { takePending } from '@/lib/pending';
 import { choosePhoto, uploadPhoto } from '@/lib/photo';
 import { convert } from '@/lib/rates';
+import { findStashed, type Stashed } from '@/lib/duplicates';
 import { photoList, usePhotos } from '@/lib/photos';
 import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
@@ -90,6 +91,7 @@ function AddForm({ uid }: { uid: string }) {
   const cancelPhone = usePageReaderCancel();
   const pageReport = usePageReport();
   const [reporting, setReporting] = useState(false);
+  const [dup, setDup] = useState<Stashed | null>(null);
   /** Wrong price or photos: make a report of what Stashd sees on this page, to send to the Stashd team. */
   async function sendReport() {
     if (!url || reporting) return;
@@ -133,7 +135,8 @@ function AddForm({ uid }: { uid: string }) {
   }, [price, currency, mine]);
 
   function reset() {
-    setText(''); setUrl(''); setP(null); setTitle(''); setPrice(''); setErr(''); setNewBoard(FIRST_BOARD_NAME);
+    setDup(null);
+    setText(''); setUrl(''); setP(null); setTitle('');  setPrice(''); setErr(''); setNewBoard(FIRST_BOARD_NAME);
     setManual(false); setBrand(''); setLink(''); setNote(''); setPhoto(''); setNameErr(''); setHint('');
   }
 
@@ -141,7 +144,8 @@ function AddForm({ uid }: { uid: string }) {
     setErr('');
     const u = findUrl(given ?? text);
     if (!u) return setErr('That doesn\'t look like a link. Copy the product link and paste it here.');
-    setUrl(u); setBusy('read');
+    setUrl(u); setBusy('read'); setDup(null);
+    const already = findStashed(uid, u).catch(() => null);
     // Stashd's server reader and the on-phone reader (for stores that block servers, like Zara
     // or Selfridges) start together; the first one with a price wins, so nobody waits twice.
     const server = readLink(u);
@@ -161,6 +165,7 @@ function AddForm({ uid }: { uid: string }) {
     setBusy('');
     const cur = r.currency || currencyFromHost(u) || mine;
     setP(r);
+    already.then(setDup);
     setTitle(r.title || titleFromText(shared || text, u));
     setPrice(r.price != null ? String(r.price) : '');
     setCurrency(cur);
@@ -271,6 +276,16 @@ function AddForm({ uid }: { uid: string }) {
                   {p.sold_out ? <Text style={[s.brand, { color: t.rose }]}>Sold out</Text> : null}
                 </View>
               </View>
+              {dup ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`You already have this Stashd in ${dup.board}${dup.bought ? ' and it\'s bought' : ''}. Open it`}
+                  onPress={() => router.push({ pathname: '/item/[id]', params: { id: dup.id } })}
+                  style={[s.dup, { borderColor: t.rose, backgroundColor: t.surface }]}>
+                  <Text style={[s.dupText, { color: t.text }]}>
+                    You already have this Stashd in <Text style={{ fontWeight: '700' }}>{dup.board}</Text>{dup.bought ? ' and it\'s bought' : ''}.
+                  </Text>
+                  <Text style={[s.dupLink, { color: t.accent }]}>Open it</Text>
+                </Pressable>
+              ) : null}
               {hint ? <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{hint}</Text> : null}
               <Field label={manual ? 'Name (needed)' : 'Name'} value={title} onChangeText={(v) => { setTitle(v); if (v.trim()) setNameErr(''); }} error={nameErr} placeholder={manual ? 'e.g. Linen shirt in sand' : undefined} maxLength={140} returnKeyType="next" />
               {manual ? <Field label="Store (optional)" value={brand} onChangeText={setBrand} placeholder="e.g. Zara" maxLength={60} autoCapitalize="words" /> : null}
@@ -334,6 +349,9 @@ const s = StyleSheet.create({
   title: { fontFamily: Fonts.serif, fontSize: 18, lineHeight: 23 },
   price: { fontSize: 15, fontWeight: '700' },
   approx: { fontSize: 13 },
+  dup: { borderWidth: 1, padding: 12, marginBottom: 12, gap: 6 },
+  dupText: { fontSize: 14, lineHeight: 20 },
+  dupLink: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   report: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
   reportText: { fontSize: 13, textDecorationLine: 'underline' },
   small: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 4 },

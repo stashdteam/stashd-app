@@ -32,14 +32,17 @@ export function PersonRow({ p, onPress, right }: { p: Person; onPress?: () => vo
 }
 
 /** Board tile: one big photo + two small ones, name, and a line under it. */
-export function BoardTile({ name, cover, line, tag, onPress }: { name: string; cover?: Cover; line: string; tag?: string; onPress: () => void }) {
+export function BoardTile({ name, cover, line, tag, onPress, onLongPress }: { name: string; cover?: Cover; line: string; tag?: string; onPress: () => void; onLongPress?: () => void }) {
   const t = useTheme();
   const bg = t.mode === 'dark' ? '#2E1A20' : '#F3E8EA';
   const im = (u: string | undefined, st: object) => (
     <View style={[st, { backgroundColor: bg }]}>{u ? <Image source={{ uri: u }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}</View>
   );
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${line}`} onPress={onPress} style={({ pressed }) => [s.tile, pressed && { opacity: 0.85 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${line}`} accessibilityHint={onLongPress ? 'Long press to share' : undefined}
+      accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'Share' }] : undefined}
+      onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') onLongPress?.(); }}
+      onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={({ pressed }) => [s.tile, pressed && { opacity: 0.85 }]}>
       <View style={s.collage}>
         {im(cover?.imgs[0], s.c1)}
         <View style={s.col2}>{im(cover?.imgs[1], s.c2)}{im(cover?.imgs[2], s.c2)}</View>

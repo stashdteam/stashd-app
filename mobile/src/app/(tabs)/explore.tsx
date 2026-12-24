@@ -1,13 +1,13 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Empty, Screen } from '@/components/screen';
 import { BoardTile, PersonRow, plural, Sec } from '@/components/social-ui';
 import { Button } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { popularBoards, searchBoards, searchPeople, type Cover, type Person, type PubBoard } from '@/lib/social';
+import { boardLink, popularBoards, searchBoards, searchPeople, type Cover, type Person, type PubBoard } from '@/lib/social';
 
 type Popular = { boards: PubBoard[]; covers: Record<string, Cover>; owners: Record<string, Person> };
 
@@ -77,7 +77,8 @@ export default function ExploreScreen() {
                 const c = pop.covers[b.id];
                 const line = [o?.username ? '@' + o.username : '', plural(c?.n || 0, 'item'), b.save_count ? plural(b.save_count, 'save') : '']
                   .filter(Boolean).join(' · ');
-                return <View key={b.id} style={s.cell}><BoardTile name={b.name} cover={c} line={line} onPress={() => openBoard(b.id)} /></View>;
+                return <View key={b.id} style={s.cell}><BoardTile name={b.name} cover={c} line={line} onPress={() => openBoard(b.id)}
+                  onLongPress={() => Share.share({ message: `${b.name} on Stashd: ${boardLink(b)}` }).catch(() => {})} /></View>;
               })}
             </View>
           ) : (

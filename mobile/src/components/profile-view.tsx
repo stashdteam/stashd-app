@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Empty } from '@/components/screen';
 import { Avatar, BoardTile, plural, Sec } from '@/components/social-ui';
@@ -10,7 +10,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import {
-  boardCovers, followCounts, profileLink, setFollow, shareLink, sharedWithMe,
+  boardCovers, boardLink, followCounts, profileLink, setFollow, shareLink, sharedWithMe,
   type Cover, type Person, type PubBoard,
 } from '@/lib/social';
 import { blockMap, setBlock } from '@/lib/safety';
@@ -93,11 +93,16 @@ export function ProfileView({ username }: { username: string }) {
   const openOther = (id: string) => router.push({ pathname: '/b/[id]', params: { id } });
   const list = (n: number) => router.push({ pathname: '/follows', params: { id: p.id, kind: n ? 'following' : 'followers', name: p.username || '' } });
 
+  // Long press a board: my own opens its Share screen (link + collaborators); others' share the link.
+  const shareBoard = (b: PubBoard) => {
+    if (uid && b.user_id === uid) router.push({ pathname: '/board-share', params: { id: b.id } });
+    else Share.share({ message: `${b.name} on Stashd: ${boardLink(b)}` }).catch(() => {});
+  };
   const tiles = (bs: PubBoard[], open: (id: string) => void, tag: (b: PubBoard) => string, line?: (b: PubBoard) => string) => (
     <View style={s.grid}>
       {bs.map((b) => (
         <View key={b.id} style={s.cell}>
-          <BoardTile name={b.name} cover={d.covers[b.id]} tag={tag(b)} onPress={() => open(b.id)}
+          <BoardTile name={b.name} cover={d.covers[b.id]} tag={tag(b)} onPress={() => open(b.id)} onLongPress={() => shareBoard(b)}
             line={line ? line(b) : plural(d.covers[b.id]?.n || 0, 'item')} />
         </View>
       ))}

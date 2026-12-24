@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { useTheme } from '@/hooks/use-theme';
@@ -13,7 +14,9 @@ export function ItemCard({ it, onPress, home }: { it: Item; onPress: () => void;
   const mine = useCurrency();
   const other = !!it.currency && it.currency !== mine && home != null;
   const [photos, failed] = usePhotos(photoList(it));
-  const cover = photos[0];
+  const shown = photos.slice(0, 6);
+  const [w, setW] = useState(0);
+  const [page, setPage] = useState(0);
   const off = percentOff(it);
   const tag = it.sold_out ? 'Sold out' : off > 0 ? '−' + off + '%' : '';
   const dropped = it.price_changed_at && it.prev_price != null && it.price != null && Number(it.price) < Number(it.prev_price) &&
@@ -24,8 +27,19 @@ export function ItemCard({ it, onPress, home }: { it: Item; onPress: () => void;
       accessibilityRole="button"
       accessibilityLabel={[it.brand, it.title, money(it.price, it.currency), other ? 'about ' + money(home, mine, true) : '', it.sold_out ? 'sold out' : '', dropped ? 'price dropped' : ''].filter(Boolean).join(', ')}
       style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>
-      <View style={[s.ph, { backgroundColor: t.mode === 'dark' ? '#2E1A20' : '#F3E8EA' }]}>
-        {cover ? <Image key={cover} source={{ uri: cover }} style={s.img} contentFit="cover" transition={150} onError={() => failed(cover)} /> : null}
+      <View style={[s.ph, { backgroundColor: t.mode === 'dark' ? '#2E1A20' : '#F3E8EA' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {shown.length > 1 && w ? (
+          // Swipe through the photos right on the board; a tap still opens the item.
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} nestedScrollEnabled
+            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / w))}>
+            {shown.map((u) => <Image key={u} source={{ uri: u }} style={{ width: w, height: '100%' }} contentFit="cover" transition={150} onError={() => failed(u)} />)}
+          </ScrollView>
+        ) : shown[0] ? <Image key={shown[0]} source={{ uri: shown[0] }} style={s.img} contentFit="cover" transition={150} onError={() => failed(shown[0])} /> : null}
+        {shown.length > 1 ? (
+          <View style={s.dots} pointerEvents="none">
+            {shown.map((u, n) => <View key={u} style={[s.dot, { backgroundColor: n === page ? '#FFFFFF' : 'rgba(255,255,255,0.5)' }]} />)}
+          </View>
+        ) : null}
         {tag ? (
           <View style={[s.tag, { backgroundColor: it.sold_out ? '#3A1118' : '#FFFFFF' }]}>
             <Text style={[s.tagText, { color: it.sold_out ? '#FFFFFF' : '#3A1118' }]}>{tag}</Text>
@@ -52,6 +66,8 @@ const s = StyleSheet.create({
   card: { flex: 1, maxWidth: '50%', marginBottom: 18 },
   ph: { aspectRatio: 3 / 4, overflow: 'hidden' },
   img: { width: '100%', height: '100%' },
+  dots: { position: 'absolute', bottom: 8, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 4 },
+  dot: { width: 5, height: 5, borderRadius: 3, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 1, shadowOffset: { width: 0, height: 0 } },
   tag: { position: 'absolute', top: 8, left: 8, paddingHorizontal: 6, paddingVertical: 3 },
   tagText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
   meta: { paddingHorizontal: 10, paddingTop: 8, gap: 2 },
