@@ -14,6 +14,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { usePageReader } from '@/components/page-reader';
 import { useAuth, useCurrency } from '@/lib/auth';
+import { isShein, sheinNote } from '@/lib/reader';
 import { photoList, usePhotos } from '@/lib/photos';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { rememberBoard } from '@/lib/boards';
@@ -194,6 +195,7 @@ export default function ItemScreen() {
                   ≈ {money(homeAmt(it), mine, true)}
                 </Text>
               ) : null}
+              {isShein(it.url) ? <Text style={[s.checked, { color: t.muted, marginBottom: 4 }]}>{sheinNote(mine)}</Text> : null}
 
               {it.url ? (
                 // Price checks only for items with a store link (not ones added by hand).

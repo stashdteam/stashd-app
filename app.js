@@ -1119,6 +1119,9 @@
   // url: link to save. pre: details from the Safari Shortcut. src: an existing item to copy (no reading needed).
   // manual: no link, the person adds a photo and the details themselves.
   // A product link without what changes between shares: https/www, tracking parameters, #part, trailing slash.
+  // Shein links open Shein's international site, which always shows US dollars (whatever country the Shein app is set to).
+  function isShein(u) { try { return /(^|\.)shein\.com$/i.test(new URL(String(u)).hostname); } catch (e) { return false; } }
+  function sheinNote() { var m = myCurrency(); return 'Shein links always show prices in US dollars, so Stashd saves the USD price and converts it to your currency' + (m && m !== 'USD' ? ' (' + m + ')' : '') + '.'; }
   function linkKey(u) {
     try { var x = new URL(String(u).trim()); return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch (e) { return ''; }
   }
@@ -1159,6 +1162,7 @@
       not_a_page: 'the link isn\'t a web page.', bad_url: 'the link isn\'t valid.', timeout: 'it took too long.' };
     var readerLine = info.copied ? '' : info.viaShortcut ? 'Read from the page in your Safari.' : info.viaReader ? 'Read by the Stashd reader.' : info.reader ? 'Stashd reader: ' + (READER[info.reader] || info.reader) : '';
     body.innerHTML = (hint ? '<p class="hint">' + esc(hint) + '</p>' : '') + (readerLine ? '<p class="muted small" style="margin-top:.5rem">' + esc(readerLine) + '</p>' : '') +
+      (isShein(url) ? '<p class="hint">' + esc(sheinNote()) + '</p>' : '') +
       (dupe ? '<p class="hint dup">You already have this Stashd in <b>' + esc(boardName(dupe.board_id) || 'your stash') + '</b>' + (dupe.bought ? ' and it\'s bought' : '') + '. <button class="link" type="button" id="openDup">Open it</button></p>' : '') +
       priceHtml(it) +
       '<h3>Board</h3>' + boardChips(it) + sizeHtml(it) +
@@ -1272,7 +1276,7 @@
     function paint() {
       head.innerHTML = '<h2 style="margin-right:0">' + esc(it.title || 'Untitled item') + '</h2>' +
         '<p class="muted"><span class="brand">' + esc(it.brand) + '</span>' + (it.board_id ? ' · ' + esc(boardName(it.board_id)) : '') + '</p>' +
-        (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : it.was_price != null && it.was_price < it.price ? '<span class="rose">was ' + esc(fmt(it.was_price)) + ' ↑</span>' : '') + '</div>' : '') + convLine(it);
+        (it.price != null ? '<div class="price">' + esc(money(it.price, it.currency)) + (it.was_price > it.price ? '<s>' + esc(fmt(it.was_price)) + '</s>' : it.was_price != null && it.was_price < it.price ? '<span class="rose">was ' + esc(fmt(it.was_price)) + ' ↑</span>' : '') + '</div>' : '') + convLine(it) + (isShein(it.url) ? '<small class="conv1" style="display:block">' + esc(sheinNote()) + '</small>' : '');
       var t = hero.querySelector('.tags'); if (t) t.remove(); hero.insertAdjacentHTML('beforeend', tagsHtml(it));
       bb.textContent = it.bought ? '↩ Move to To buy' : '✓ Mark as bought';
     }

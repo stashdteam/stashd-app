@@ -19,6 +19,7 @@ import { choosePhoto, uploadPhoto } from '@/lib/photo';
 import { convert } from '@/lib/rates';
 import { findStashed, type Stashed } from '@/lib/duplicates';
 import { photoList, usePhotos } from '@/lib/photos';
+import { isShein, sheinNote } from '@/lib/reader';
 import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
@@ -286,6 +287,7 @@ function AddForm({ uid }: { uid: string }) {
                   <Text style={[s.dupLink, { color: t.accent }]}>Open it</Text>
                 </Pressable>
               ) : null}
+              {!manual && isShein(url) ? <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{sheinNote(mine)}</Text> : null}
               {hint ? <Text style={[s.hint, { color: t.text, backgroundColor: t.surface }]}>{hint}</Text> : null}
               <Field label={manual ? 'Name (needed)' : 'Name'} value={title} onChangeText={(v) => { setTitle(v); if (v.trim()) setNameErr(''); }} error={nameErr} placeholder={manual ? 'e.g. Linen shirt in sand' : undefined} maxLength={140} returnKeyType="next" />
               {manual ? <Field label="Store (optional)" value={brand} onChangeText={setBrand} placeholder="e.g. Zara" maxLength={60} autoCapitalize="words" /> : null}

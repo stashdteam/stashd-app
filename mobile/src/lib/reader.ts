@@ -54,6 +54,13 @@ export function findUrl(text: string) {
  * Stores that show each country its own prices and currency. The server reads them from abroad,
  * so for these the price read on the phone (the shopper's own country) is the one to keep.
  */
+/** Shein links open Shein's international site, which always shows US dollars (whatever country the Shein app is set to). */
+export function isShein(url?: string | null) {
+  try { return /(^|\.)shein\.com$/i.test(new URL(String(url)).hostname); } catch { return false; }
+}
+export const sheinNote = (mine: string) =>
+  `Shein links always show prices in US dollars, so Stashd saves the USD price and converts it to your currency${mine && mine !== 'USD' ? ` (${mine})` : ''}.`;
+
 export function pricesByLocation(url: string) {
   let h = ''; try { h = new URL(url).hostname.toLowerCase(); } catch { return false; }
   return /(^|\.)(shein|temu|aliexpress|hm|zara|bershka|pullandbear|stradivarius|massimodutti|oysho|mango|asos|nike|adidas|puma|farfetch|net-a-porter|mytheresa|ssense|uniqlo|cosstores|arket|stories|sephora|gap|newlook|boohoo|prettylittlething|shopbop|revolve|amazon|noon|namshi|6thstreet|ounass|levelshoes)\./.test(h + '.')
