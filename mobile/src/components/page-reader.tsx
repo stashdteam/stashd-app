@@ -2,19 +2,22 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
+import { REPORT_SCRIPT } from '@/lib/page-report';
 import { PAGE_SCRIPT, parsePriceText } from '@/lib/page-script';
 import type { ReadResult } from '@/lib/reader';
 
 type Read = (url: string) => Promise<ReadResult>;
 const Ctx = createContext<Read>(async () => ({ ok: false, error: 'unavailable' }));
 const CancelCtx = createContext<() => void>(() => {});
+const ReportCtx = createContext<(url: string) => Promise<string>>(async () => '');
 
 /**
  * Backup link reader: opens the store page in an invisible browser on the phone and reads the
  * product from it. Used when Stashd's server reader is blocked or finds no price.
  */
 export function PageReaderProvider({ children }: { children: ReactNode }) {
-  const [job, setJob] = useState<{ url: string; key: number } | null>(null);
+  const [job, setJob] = useState<{ url: string; key: number; report?: boolean } | null>(null);
+  const reportDone = useRef<((r: string) => void) | null>(null);
   const done = useRef<((r: ReadResult) => void) | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -36,10 +39,28 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
     });
   }, [finish]);
 
+  /** A page report (what the reader sees on this page), for fixing a store that reads wrong. '' if it fails. */
+  const report = useCallback((url: string) => {
+    if (Platform.OS === 'web') return Promise.resolve('');
+    done.current?.({ ok: false, error: 'replaced' });
+    done.current = null;
+    return new Promise<string>((resolve) => {
+      reportDone.current = resolve;
+      setJob({ url, key: Date.now(), report: true });
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => { reportDone.current = null; setJob(null); resolve(''); }, 25000);
+    });
+  }, []);
+
   /** Stop reading (e.g. the server already found the price). */
   const cancel = useCallback(() => { if (done.current) finish({ ok: false, error: 'cancelled' }); }, [finish]);
 
   function onMessage(data: string) {
+    if (reportDone.current) {
+      if (!data.startsWith('STASHDCHECK')) return;
+      if (timer.current) clearTimeout(timer.current);
+      const cb = reportDone.current; reportDone.current = null; setJob(null); cb(data); return;
+    }
     try {
       const r = JSON.parse(data);
       const p = r.p != null && r.p !== '' ? parsePriceText(r.p) : parsePriceText(r.pt);
@@ -58,16 +79,16 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={read}><CancelCtx.Provider value={cancel}>
+    <Ctx.Provider value={read}><CancelCtx.Provider value={cancel}><ReportCtx.Provider value={report}>
       {children}
       {job ? (
         <View pointerEvents="none" style={s.hidden} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <WebView
             key={job.key}
             source={{ uri: job.url }}
-            injectedJavaScript={PAGE_SCRIPT}
+            injectedJavaScript={job.report ? REPORT_SCRIPT : PAGE_SCRIPT}
             onMessage={(e) => onMessage(e.nativeEvent.data)}
-            onError={() => finish({ ok: false, error: 'error' })}
+            onError={() => { if (reportDone.current) return; finish({ ok: false, error: 'error' }); }}
             javaScriptEnabled
             domStorageEnabled
             sharedCookiesEnabled
@@ -78,12 +99,13 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
           />
         </View>
       ) : null}
-    </CancelCtx.Provider></Ctx.Provider>
+    </ReportCtx.Provider></CancelCtx.Provider></Ctx.Provider>
   );
 }
 
 export const usePageReader = () => useContext(Ctx);
 export const usePageReaderCancel = () => useContext(CancelCtx);
+export const usePageReport = () => useContext(ReportCtx);
 
 const s = StyleSheet.create({
   // Real size (some stores don't render in a 0×0 page) but invisible and behind everything.

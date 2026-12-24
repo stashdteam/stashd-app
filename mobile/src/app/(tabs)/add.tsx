@@ -1,12 +1,12 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { BoardPicker } from '@/components/board-picker';
 import { Chips } from '@/components/chips';
 import { Icon } from '@/components/icon';
-import { usePageReader, usePageReaderCancel } from '@/components/page-reader';
+import { usePageReader, usePageReaderCancel, usePageReport } from '@/components/page-reader';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Field } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
@@ -88,6 +88,18 @@ function AddForm({ uid }: { uid: string }) {
   const readRef = useRef<(u?: string, shared?: string) => void>(() => {});
   const readOnPhone = usePageReader();
   const cancelPhone = usePageReaderCancel();
+  const pageReport = usePageReport();
+  const [reporting, setReporting] = useState(false);
+  /** Wrong price or photos: make a report of what Stashd sees on this page, to send to the Stashd team. */
+  async function sendReport() {
+    if (!url || reporting) return;
+    setReporting(true); setErr('');
+    const r = await pageReport(url);
+    setReporting(false);
+    if (!r) return setErr('Couldn\'t make a report for this page. Try again in a moment.');
+    const saw = p ? ['STASHDREAD', p.price ?? '-', p.currency || '-', 'was', p.was_price ?? '-', 'photos', (p.images || []).length, Platform.OS].join(' ') : '';
+    await Share.share({ message: saw + '\n' + r }).catch(() => {});
+  }
   useFocusEffect(useCallback(() => {
     takePending().then((x) => {
       if (!x) return;
@@ -286,6 +298,12 @@ function AddForm({ uid }: { uid: string }) {
               {err ? <Text style={s.err} accessibilityLiveRegion="polite">{err}</Text> : null}
               <Button title={busy === 'save' ? (photo ? 'Uploading photo…' : 'Stashing…') : 'Stash it'} busy={busy === 'save'} onPress={save} />
               <Button title="Cancel" quiet onPress={reset} />
+              {url && Platform.OS !== 'web' ? (
+                <Pressable accessibilityRole="button" onPress={sendReport} disabled={reporting} style={s.report} hitSlop={4}>
+                  {reporting ? <ActivityIndicator color={t.muted} /> : null}
+                  <Text style={[s.reportText, { color: t.muted }]}>{reporting ? 'Making a page report…' : 'Wrong price or photos? Send a page report'}</Text>
+                </Pressable>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -316,5 +334,7 @@ const s = StyleSheet.create({
   title: { fontFamily: Fonts.serif, fontSize: 18, lineHeight: 23 },
   price: { fontSize: 15, fontWeight: '700' },
   approx: { fontSize: 13 },
+  report: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
+  reportText: { fontSize: 13, textDecorationLine: 'underline' },
   small: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 4 },
 });

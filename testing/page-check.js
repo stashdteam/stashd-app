@@ -258,7 +258,7 @@ function stashdRead() {
 
 var cut = function (x, n) { x = x == null ? '' : String(x).replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n) + '\u2026' : x; };
 var cls = function (el) { var out = [], a = el; for (var i = 0; a && i < 3; i++, a = a.parentElement) out.push(a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && a.className.baseVal == null ? '.' + String(a.className).trim().split(/\s+/).slice(0, 3).join('.') : '')); return out.join(' < '); };
-var rep = { v: 1, url: location.href, title: document.title };
+var rep = { v: 1, url: location.href, title: document.title, lang: navigator.language, tz: (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone, ua: navigator.userAgent.slice(0, 120) };
 try { var rr = stashdRead(); rr.im = (rr.im || []).slice(0, 4); rep.read = rr; } catch (e) { rep.readError = String(e); }
 rep.meta = []; document.querySelectorAll('meta[property^="og:"], meta[property^="product:"], meta[name^="twitter:image"], [itemprop=price], [itemprop=priceCurrency]').forEach(function (m) { rep.meta.push((m.getAttribute('property') || m.getAttribute('name') || m.getAttribute('itemprop')) + '=' + cut(m.getAttribute('content') || m.textContent, 90)); });
 rep.ld = []; document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) { rep.ld.push(cut(s.textContent, 500)); });
@@ -278,6 +278,8 @@ var all = ''; document.querySelectorAll('script:not([src])').forEach(function (s
 rep.globals = (all.match(/(window\.[A-Za-z_$][\w$]*|__NEXT_DATA__|__NUXT__|drupalSettings|rawData|__INITIAL_STATE__|__PRELOADED_STATE__)\s*=/g) || []).slice(0, 12);
 rep.dataPrices = (all.match(/"[A-Za-z_]*[Pp]rice[A-Za-z_]*"\s*:\s*("[^"]{0,24}"|[\d.]+|\{[^{}]{0,80})/g) || []).slice(0, 16);
 rep.dataImgs = (all.match(/https?:\\?\/\\?\/[^"'\s]{5,120}\.(?:jpe?g|png|webp)[^"'\s]{0,40}/gi) || []).slice(0, 8);
-var out = JSON.stringify(rep); if (out.length > 9000) out = out.slice(0, 9000) + '\u2026';
+var out = JSON.stringify(rep);
+/* Too long: shorten the lists (never cut the text, so the report stays readable). */
+['ld', 'dataImgs', 'imgs', 'meta', 'dataPrices', 'prices'].forEach(function (k) { if (out.length > 12000 && rep[k]) { rep[k] = rep[k].slice(0, 4).map(function (x) { return typeof x === 'string' ? cut(x, 160) : x; }); out = JSON.stringify(rep); } });
 /* Plain letters and numbers only (base64), so the clipboard and chat apps can't turn it into a link or cut it. */
 completion('STASHDCHECK' + btoa(unescape(encodeURIComponent(out))));
