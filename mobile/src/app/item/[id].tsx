@@ -14,7 +14,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { usePageReader } from '@/components/page-reader';
 import { useAuth, useCurrency } from '@/lib/auth';
-import { isShein, sheinNote } from '@/lib/reader';
+import { isShein, pricesByLocation, sheinNote } from '@/lib/reader';
 import { photoList, usePhotos } from '@/lib/photos';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { rememberBoard } from '@/lib/boards';
@@ -69,7 +69,7 @@ export default function ItemScreen() {
     setChecking(true); setNote2('');
     let r = await refreshOnServer(it.id);
     if ('problem' in r || r.status === 'blocked' || r.status === 'no_product' || r.status === 'other_currency') {
-      const local = await applyPhoneRead(it, await readOnPhone(it.url), mine);
+      const local = await applyPhoneRead(it, await readOnPhone(it.url, pricesByLocation(it.url) ? 30000 : 20000, pricesByLocation(it.url)), mine);
       if (local) r = local;
     }
     setChecking(false);
@@ -246,7 +246,7 @@ export default function ItemScreen() {
 
               {err ? <Text style={s.err}>{err}</Text> : null}
               <Button title={checking ? 'Checking the latest price…' : it.bought ? 'Move back to To buy' : 'Mark as bought'} busy={checking} onPress={toggleBought} />
-              {it.url ? <Button title="Open store page" quiet onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
+              {it.url ? <Button title="Open store page" quiet onPress={() => WebBrowser.openBrowserAsync(it.url!, { dismissButtonStyle: 'close', controlsColor: '#7A1F2E' })} /> : null}
               {it.share_token && canEdit ? (
                 <View style={[s.linkRow, { borderColor: t.line }]}>
                   <Icon name="link" size={16} color={t.muted} />

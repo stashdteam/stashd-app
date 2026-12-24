@@ -14,7 +14,7 @@ export function ItemCard({ it, onPress, home }: { it: Item; onPress: () => void;
   const mine = useCurrency();
   const other = !!it.currency && it.currency !== mine && home != null;
   const [photos, failed] = usePhotos(photoList(it));
-  const shown = photos.slice(0, 6);
+  const shown = photos.slice(0, 5);
   const [w, setW] = useState(0);
   const [page, setPage] = useState(0);
   const off = percentOff(it);
@@ -29,15 +29,19 @@ export function ItemCard({ it, onPress, home }: { it: Item; onPress: () => void;
       style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>
       <View style={[s.ph, { backgroundColor: t.mode === 'dark' ? '#2E1A20' : '#F3E8EA' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {shown.length > 1 && w ? (
-          // Swipe through the photos right on the board; a tap still opens the item.
+          // Swipe through the photos right on the board; a tap still opens the item. Each page is exactly the
+          // card's 3:4 photo box; only the photos next to the one on screen are loaded.
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} nestedScrollEnabled
-            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / w))}>
-            {shown.map((u) => <Image key={u} source={{ uri: u }} style={{ width: w, height: '100%' }} contentFit="cover" transition={150} onError={() => failed(u)} />)}
+            style={{ width: w, height: w * 4 / 3 }} decelerationRate="fast" disableIntervalMomentum
+            scrollEventThrottle={32} onScroll={(e) => { const n = Math.round(e.nativeEvent.contentOffset.x / w); if (n !== page) setPage(n); }}>
+            {shown.map((u, n) => Math.abs(n - page) <= 1
+              ? <Image key={u} source={{ uri: u }} style={{ width: w, height: w * 4 / 3 }} contentFit="cover" transition={120} recyclingKey={u} onError={() => failed(u)} />
+              : <View key={u} style={{ width: w, height: w * 4 / 3 }} />)}
           </ScrollView>
         ) : shown[0] ? <Image key={shown[0]} source={{ uri: shown[0] }} style={s.img} contentFit="cover" transition={150} onError={() => failed(shown[0])} /> : null}
-        {shown.length > 1 ? (
+        {shown.length > 1 && w ? (
           <View style={s.dots} pointerEvents="none">
-            {shown.map((u, n) => <View key={u} style={[s.dot, { backgroundColor: n === page ? '#FFFFFF' : 'rgba(255,255,255,0.5)' }]} />)}
+            {shown.map((u, n) => <View key={u} style={[s.dot, n === page ? s.dotOn : null]} />)}
           </View>
         ) : null}
         {tag ? (
@@ -67,7 +71,9 @@ const s = StyleSheet.create({
   ph: { aspectRatio: 3 / 4, overflow: 'hidden' },
   img: { width: '100%', height: '100%' },
   dots: { position: 'absolute', bottom: 8, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 4 },
-  dot: { width: 5, height: 5, borderRadius: 3, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 1, shadowOffset: { width: 0, height: 0 } },
+  // Small dots on the photo; the current one is wider (easy to see on light and dark photos).
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.25)' },
+  dotOn: { width: 12, backgroundColor: '#FFFFFF' },
   tag: { position: 'absolute', top: 8, left: 8, paddingHorizontal: 6, paddingVertical: 3 },
   tagText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
   meta: { paddingHorizontal: 10, paddingTop: 8, gap: 2 },

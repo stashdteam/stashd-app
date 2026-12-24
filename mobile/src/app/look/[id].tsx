@@ -106,7 +106,7 @@ export default function LookPage() {
           </View>
           {it.currency && it.currency !== mine && homeAmt(it) != null ? <Text style={[s.meta, { color: t.muted }]}>≈ {money(homeAmt(it), mine, true)}</Text> : null}
           {it.sold_out ? <Text style={[s.meta, { color: t.muted }]}>Sold out right now</Text> : null}
-          {it.url ? <Button title="Open store page" onPress={() => WebBrowser.openBrowserAsync(it.url!)} /> : null}
+          {it.url ? <Button title="Open store page" onPress={() => WebBrowser.openBrowserAsync(it.url!, { dismissButtonStyle: 'close', controlsColor: '#7A1F2E' })} /> : null}
           {session ? (
             pick ? (
               <View style={{ marginTop: 18 }}>

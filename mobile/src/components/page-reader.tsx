@@ -6,7 +6,7 @@ import { REPORT_SCRIPT } from '@/lib/page-report';
 import { PAGE_SCRIPT, parsePriceText } from '@/lib/page-script';
 import type { ReadResult } from '@/lib/reader';
 
-type Read = (url: string, ms?: number) => Promise<ReadResult>;
+type Read = (url: string, ms?: number, slow?: boolean) => Promise<ReadResult>;
 const Ctx = createContext<Read>(async () => ({ ok: false, error: 'unavailable' }));
 const CancelCtx = createContext<() => void>(() => {});
 const ReportCtx = createContext<(url: string) => Promise<string>>(async () => '');
@@ -16,7 +16,7 @@ const ReportCtx = createContext<(url: string) => Promise<string>>(async () => ''
  * product from it. Used when Stashd's server reader is blocked or finds no price.
  */
 export function PageReaderProvider({ children }: { children: ReactNode }) {
-  const [job, setJob] = useState<{ url: string; key: number; report?: boolean } | null>(null);
+  const [job, setJob] = useState<{ url: string; key: number; report?: boolean; slow?: boolean } | null>(null);
   const reportDone = useRef<((r: string) => void) | null>(null);
   const done = useRef<((r: ReadResult) => void) | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -29,12 +29,12 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
     cb?.(r);
   }, []);
 
-  const read = useCallback<Read>((url, ms = 20000) => {
+  const read = useCallback<Read>((url, ms = 20000, slow = false) => {
     if (Platform.OS === 'web') return Promise.resolve({ ok: false, error: 'unavailable' });
     done.current?.({ ok: false, error: 'replaced' });
     return new Promise<ReadResult>((resolve) => {
       done.current = resolve;
-      setJob({ url, key: Date.now() });
+      setJob({ url, key: Date.now(), slow });
       timer.current = setTimeout(() => finish({ ok: false, error: 'timeout' }), ms);
     });
   }, [finish]);
@@ -86,7 +86,7 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
           <WebView
             key={job.key}
             source={{ uri: job.url }}
-            injectedJavaScript={job.report ? REPORT_SCRIPT : PAGE_SCRIPT}
+            injectedJavaScript={job.report ? REPORT_SCRIPT : (job.slow ? 'window.__stashdSlow=1;' : '') + PAGE_SCRIPT}
             onMessage={(e) => onMessage(e.nativeEvent.data)}
             onError={() => { if (reportDone.current) return; finish({ ok: false, error: 'error' }); }}
             javaScriptEnabled

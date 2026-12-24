@@ -9,13 +9,19 @@ import { PAGE_CORE } from './page-core';
 export const PAGE_SCRIPT = `(function () {
   if (window.__stashd) return; window.__stashd = 1;
 ${PAGE_CORE}
-  var tries = 0;
+  var tries = 0, last = '', same = 0;
   function tick() {
     tries++;
     var r = stashdRead();
-    // Send as soon as the price shown on screen is found. A price only from the page's data waits ~3 s
-    // for the screen price (sales often show only there); anything else gets up to ~18 s (Temu and Shein fill in slowly).
-    if (r.vis || (r.p && tries >= 6) || ((r.p || r.pt) && tries >= 12) || tries >= 36) window.ReactNativeWebView.postMessage(JSON.stringify(r));
+    // The price shown on screen is sent once it has stayed the same for 1 s (at least ~2 s after the page opens): stores like
+    // H&M first show the regular price and the gallery's first photo, then switch to the sale price and load
+    // the other photos. A price only from the page's data waits ~3 s for the screen price; anything else gets
+    // up to ~18 s (Temu and Shein fill in slowly).
+    var sig = [r.p, r.pt, r.wt, r.c, (r.im || []).length].join('|');
+    same = sig === last ? same + 1 : 0; last = sig;
+    // Stores that price by location (H&M, Zara, Shein…) often swap in the sale price late: wait longer there.
+    var slow = !!window.__stashdSlow, steady = same >= (slow ? 3 : 2);
+    if ((r.vis && steady && tries >= (slow ? 8 : 5)) || (r.vis && tries >= 16) || (r.p && !r.vis && tries >= 6) || ((r.p || r.pt) && tries >= 12) || tries >= 36) window.ReactNativeWebView.postMessage(JSON.stringify(r));
     else setTimeout(tick, 500);
   }
   if (document.readyState !== 'loading') setTimeout(tick, 150);

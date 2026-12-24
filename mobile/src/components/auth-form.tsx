@@ -168,9 +168,9 @@ export function AuthForm() {
       {!up ? <Button title="Forgot password?" quiet onPress={reset} /> : null}
       <Text style={[s.fine, { color: t.muted }]}>
         By continuing, you agree to our{' '}
-        <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html')}>terms of use</Text>
+        <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html', { dismissButtonStyle: 'close' })}>terms of use</Text>
         {' '}and{' '}
-        <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html')}>privacy policy</Text>.
+        <Text accessibilityRole="link" style={{ color: t.accent }} onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html', { dismissButtonStyle: 'close' })}>privacy policy</Text>.
       </Text>
     </View>
   );

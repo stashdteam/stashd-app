@@ -129,7 +129,7 @@ export default function Settings() {
           <Text style={[s.small, { color: t.muted }]}>Your currency</Text>
           <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" />
           <Text style={[s.help, { color: t.muted }]}>Totals and budgets use this. Other currencies are converted at today's rate.</Text>
-          <Text style={[s.credit, { color: t.muted }]} accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://www.exchangerate-api.com')}>
+          <Text style={[s.credit, { color: t.muted }]} accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://www.exchangerate-api.com', { dismissButtonStyle: 'close' })}>
             Rates by Exchange Rate API
           </Text>
           {err ? <Text style={s.err}>{err}</Text> : null}
@@ -162,9 +162,9 @@ export default function Settings() {
           {session ? <Blocked me={session.user.id} /> : null}
 
           <View style={[s.section, { borderTopColor: t.line }]}>
-            <Link label="Help and contact" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'support.html')} />
-            <Link label="Terms of use" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html')} />
-            <Link label="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html')} />
+            <Link label="Help and contact" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'support.html', { dismissButtonStyle: 'close' })} />
+            <Link label="Terms of use" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html', { dismissButtonStyle: 'close' })} />
+            <Link label="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html', { dismissButtonStyle: 'close' })} />
             <Pressable accessibilityRole="button" onPress={deleteAccount} style={s.link}>
               <Text style={s.danger}>Delete account</Text>
             </Pressable>

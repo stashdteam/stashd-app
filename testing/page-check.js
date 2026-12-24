@@ -59,22 +59,26 @@ function stashdStruck(el) {
 function stashdVisiblePrice() {
   var h1 = document.querySelector('h1');
   var els = document.querySelectorAll('[class*="price" i], [data-testid*="price" i], [itemprop=price], del, s, ins');
-  var now = '', was = '', nowEl = null;
-  for (var i = 0; i < els.length && !(now && was); i++) {
+  var now = '', was = '', nowEl = null, struck = [];
+  var num = function (t) { var m = String(t).replace(/[\s\u00a0]/g, '').match(/\d[\d.,]*/); if (!m) return NaN; var n = m[0]; n = /,\d{1,2}$/.test(n) ? n.replace(/\./g, '').replace(',', '.') : n.replace(/,/g, ''); return parseFloat(n); };
+  for (var i = 0; i < els.length && i < 600; i++) {
     var el = els[i], t = stashdTxt(el);
     if (!/\d/.test(t) || t.length > 24 || /%|\boff\b|save/i.test(t)) continue;
     if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          /* a wrapper holding two prices */
     if (el.closest(SKIP) || !el.getClientRects().length) continue;    /* other products, hidden copies */
     if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; /* banners above the product */
-    if (stashdStruck(el)) { if (!was) was = t; } else if (!now) { now = t; nowEl = el; }
+    if (stashdStruck(el)) struck.push(t); else if (!now) { now = t; nowEl = el; }
   }
+  /* The old price is a crossed-out number ABOVE the price shown (H&M also crosses out a hidden copy of the sale price). */
+  var nn = num(now);
+  for (var q = 0; q < struck.length && !was; q++) { var sn = num(struck[q]); if (!now || (sn > nn * 1.005 && sn < nn * 5)) was = struck[q]; }
   /* No crossed-out price among the price labels: look around the price shown (any crossed-out number nearby). */
   for (var a = nowEl && nowEl.parentElement, up = 0; a && !was && up < 4; a = a.parentElement, up++) {
     var near = a.querySelectorAll('*');
     for (var k = 0; k < near.length && k < 60 && !was; k++) {
       var x = near[k], xt = stashdTxt(x);
       if (x === nowEl || x.children.length > 2 || !/\d/.test(xt) || xt.length > 24 || /%/.test(xt) || (xt.match(/\d[\d.,]*/g) || []).length > 1) continue;
-      if (stashdStruck(x) && x.getClientRects().length) was = xt;
+      if (stashdStruck(x) && x.getClientRects().length && num(xt) > nn * 1.005 && num(xt) < nn * 5) was = xt;
     }
   }
   return { now: now, was: was };

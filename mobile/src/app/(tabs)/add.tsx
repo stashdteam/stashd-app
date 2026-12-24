@@ -167,7 +167,7 @@ function AddForm({ uid }: { uid: string }) {
     const server = readLink(u);
     const st0 = storeFor(u, connected);
     const slow = pricesByLocation(u) || (!!st0 && !!connected[st0.key]);
-    const phone = readOnPhone(onMyShein(u, connected), slow ? 30000 : 20000);
+    const phone = readOnPhone(onMyShein(u, connected), slow ? 30000 : 20000, slow);
     let srv: ReadResult | null = null;
     let loc: ReadResult | null = null;
     const first = await Promise.race([server.then((x) => { srv = x; return 's'; }), phone.then((x) => { loc = x; return 'p'; })]);
