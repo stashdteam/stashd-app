@@ -50,6 +50,16 @@ export function findUrl(text: string) {
   return links.find((u) => host(u) && !social.test(host(u))) || links.find((u) => host(u)) || '';
 }
 
+/**
+ * Stores that show each country its own prices and currency. The server reads them from abroad,
+ * so for these the price read on the phone (the shopper's own country) is the one to keep.
+ */
+export function pricesByLocation(url: string) {
+  let h = ''; try { h = new URL(url).hostname.toLowerCase(); } catch { return false; }
+  return /(^|\.)(shein|temu|aliexpress|hm|zara|bershka|pullandbear|stradivarius|massimodutti|oysho|mango|asos|nike|adidas|puma|farfetch|net-a-porter|mytheresa|ssense|uniqlo|cosstores|arket|stories|sephora|gap|newlook|boohoo|prettylittlething|shopbop|revolve|amazon|noon|namshi|6thstreet|ounass|levelshoes)\./.test(h + '.')
+    || /^(onelink\.shein|share\.temu|amzn)\./.test(h);
+}
+
 /** A product name from shared text, e.g. "Check out Wool Coat on FARFETCH https://..." gives "Wool Coat". */
 export function titleFromText(text: string, url: string) {
   let t = text.replace(url, ' ')

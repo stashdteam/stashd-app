@@ -11,6 +11,7 @@ export const STATUS: Record<string, string> = {
   blocked: 'This store blocks automatic checks, so the price stays as saved. Type the new price if it changed.',
   no_product: 'Couldn\'t find the price on the page right now.',
   unreachable: 'Couldn\'t open the store page right now.',
+  other_currency: 'The store showed prices for another country, so the price stays as saved.',
 };
 
 /** Ask the server to re-check one item's price and stock (it saves the result and price history). */

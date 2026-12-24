@@ -366,7 +366,14 @@ export function planUpdate(item: Item, res: Product, now: string, conv: Conv = {
   if (!res.ok) return { upd, notes, hist: null as Record<string, unknown> | null };   // blocked / unreadable: keep the saved price
   const itemCur = String(item.currency || "").toUpperCase(), resCur = String(res.currency || "").toUpperCase();
   const newCur = resCur || itemCur;
-  const currencyChanged = !!itemCur && !!resCur && itemCur !== resCur;              // e.g. the store now shows GBP instead of EUR
+  const currencyChanged = !!itemCur && !!resCur && itemCur !== resCur;
+  // A different currency almost always means the store showed the server its prices for another country
+  // (Shein, Temu, H&M… price by location; the server isn't where the shopper is). Keep the saved price;
+  // the app re-checks on the phone, which sees the shopper's own prices.
+  if (currencyChanged) {
+    upd.check_status = "other_currency";
+    return { upd, notes, hist: null as Record<string, unknown> | null };
+  }
   const old = item.price == null ? null : Number(item.price);
   if (res.price != null && (currencyChanged || old == null || Math.abs(old - res.price) >= 0.01)) {
     upd.price = res.price; upd.price_changed_at = now;
@@ -461,7 +468,7 @@ async function checkItem(item: Item, notify: boolean) {
     })));
     await sendPush(item, notes).catch(() => { /* a failed push never blocks the price check */ });
   }
-  return { status: res.ok ? "ok" : (res.error || "failed"), item: saved || { ...item, ...upd }, changes: notes };
+  return { status: String(upd.check_status), item: saved || { ...item, ...upd }, changes: notes };
 }
 
 // Push to the owner's phones through Expo's push service (tokens saved by the app, supabase/011_push.sql).

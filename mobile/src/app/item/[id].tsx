@@ -66,7 +66,7 @@ export default function ItemScreen() {
     if (!it?.url) return null;
     setChecking(true); setNote2('');
     let r = await refreshOnServer(it.id);
-    if ('problem' in r || r.status === 'blocked' || r.status === 'no_product') {
+    if ('problem' in r || r.status === 'blocked' || r.status === 'no_product' || r.status === 'other_currency') {
       const local = await applyPhoneRead(it, await readOnPhone(it.url), mine);
       if (local) r = local;
     }

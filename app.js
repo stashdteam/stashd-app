@@ -1270,7 +1270,7 @@
     s.querySelector('#copyBtn').onclick = function () { pickBoard('Copy to…', it.board_id, function (bid) { copyItem(it, bid); }); };
     s.querySelector('#soldSw').onchange = function (e) { it.sold_out = e.target.checked; change(); };
     var bs = s.querySelector('#budgetSw'); if (bs) bs.onchange = function (e) { it.in_budget = e.target.checked; change(); toast(it.in_budget ? 'Counted in your budget' : 'Left out of your budget'); };
-    var STATUS = { blocked: 'This store blocks automatic checks, so the price stays as saved. Type the new price if it changed.', no_product: 'Couldn\'t find the price on the page right now.', unreachable: 'Couldn\'t open the store page right now.' };
+    var STATUS = { blocked: 'This store blocks automatic checks, so the price stays as saved. Type the new price if it changed.', no_product: 'Couldn\'t find the price on the page right now.', unreachable: 'Couldn\'t open the store page right now.', other_currency: 'The store showed prices for another country, so the price stays as saved.' };
     function paintChecked() {
       var el = s.querySelector('#checkedAt'); if (!el) return;
       el.textContent = it.last_checked_at ? 'Checked ' + ago(it.last_checked_at) + (it.check_status === 'blocked' ? ' · store blocks checks' : '') : 'Checked automatically about once a day';

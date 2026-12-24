@@ -17,20 +17,31 @@ import { money, type Board } from '@/lib/data';
 import { takePending } from '@/lib/pending';
 import { choosePhoto, uploadPhoto } from '@/lib/photo';
 import { convert } from '@/lib/rates';
-import { currencyFromHost, findUrl, readLink, titleFromText, type ReadResult } from '@/lib/reader';
+import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
 import { CURRENCIES, friendly } from '@/lib/validate';
 
 const has = (r: ReadResult | null) => !!r && r.ok && r.price != null;
 const wait = (ms: number) => new Promise<null>((res) => setTimeout(() => res(null), ms));
 
-/** Server result when it has a price; otherwise the phone's read, keeping the server's extra details. */
-function merge(srv: ReadResult | null, loc: ReadResult | null): ReadResult {
-  if (has(srv)) return srv!;
+/**
+ * Server result when it has a price; otherwise the phone's read, keeping the server's extra details.
+ * The phone's price wins when the store prices by location (the server isn't where the shopper is)
+ * or when the two disagree on the currency.
+ */
+function merge(srv: ReadResult | null, loc: ReadResult | null, preferPhone = false): ReadResult {
+  const phoneFirst = has(loc) && (preferPhone || (has(srv) && !!loc!.currency && !!srv!.currency && loc!.currency !== srv!.currency));
+  if (has(srv) && !phoneFirst) return srv!;
   if (!loc?.ok) return srv || loc || { ok: false, error: 'error' };
   if (!srv?.ok) return loc;
   const kept = Object.fromEntries(Object.entries(srv).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
-  return { ...loc, ...kept, price: loc.price ?? srv.price, was_price: loc.was_price ?? srv.was_price, currency: loc.price != null ? loc.currency || srv.currency : srv.currency };
+  const images = (loc.images?.length || 0) >= (srv.images?.length || 0) ? loc.images : srv.images;
+  return {
+    ...loc, ...kept, images, image_url: loc.image_url || srv.image_url,
+    price: loc.price ?? srv.price, was_price: loc.price != null ? loc.was_price : srv.was_price,
+    currency: loc.price != null ? loc.currency || srv.currency : srv.currency,
+    sold_out: loc.price != null ? loc.sold_out : srv.sold_out,
+  };
 }
 
 export default function AddScreen() {
@@ -122,14 +133,15 @@ function AddForm({ uid }: { uid: string }) {
     let srv: ReadResult | null = null;
     let loc: ReadResult | null = null;
     const first = await Promise.race([server.then((x) => { srv = x; return 's'; }), phone.then((x) => { loc = x; return 'p'; })]);
+    const local = pricesByLocation(u);
     if (first === 's') {
-      if (has(srv)) cancelPhone(); else loc = await phone;
+      if (has(srv) && !local) cancelPhone(); else loc = await phone;
     } else if (has(loc)) {
       srv = await Promise.race([server, wait(1500)]); // a moment for the server's extra photos and sizes
     } else {
       srv = await server;
     }
-    const r = merge(srv, loc);
+    const r = merge(srv, loc, local);
     setBusy('');
     const cur = r.currency || currencyFromHost(u) || mine;
     setP(r);

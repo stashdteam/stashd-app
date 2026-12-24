@@ -61,14 +61,23 @@ function stashdStruck(el) {
 function stashdVisiblePrice() {
   var h1 = document.querySelector('h1');
   var els = document.querySelectorAll('[class*="price" i], [data-testid*="price" i], [itemprop=price], del, s, ins');
-  var now = '', was = '';
+  var now = '', was = '', nowEl = null;
   for (var i = 0; i < els.length && !(now && was); i++) {
     var el = els[i], t = stashdTxt(el);
     if (!/\d/.test(t) || t.length > 24 || /%|\boff\b|save/i.test(t)) continue;
     if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          // a wrapper holding two prices
     if (el.closest(SKIP) || !el.getClientRects().length) continue;    // other products, hidden copies
     if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; // banners above the product
-    if (stashdStruck(el)) { if (!was) was = t; } else if (!now) now = t;
+    if (stashdStruck(el)) { if (!was) was = t; } else if (!now) { now = t; nowEl = el; }
+  }
+  // No crossed-out price among the price labels: look around the price shown (any crossed-out number nearby).
+  for (var a = nowEl && nowEl.parentElement, up = 0; a && !was && up < 4; a = a.parentElement, up++) {
+    var near = a.querySelectorAll('*');
+    for (var k = 0; k < near.length && k < 60 && !was; k++) {
+      var x = near[k], xt = stashdTxt(x);
+      if (x === nowEl || x.children.length > 2 || !/\d/.test(xt) || xt.length > 24 || /%/.test(xt) || (xt.match(/\d[\d.,]*/g) || []).length > 1) continue;
+      if (stashdStruck(x) && x.getClientRects().length) was = xt;
+    }
   }
   return { now: now, was: was };
 }
@@ -202,6 +211,8 @@ function stashdRead() {
       r.vis = true;
       var sale = w && n < w;
       if (!sp || (sale && (Math.abs(sp - w) / w < 0.02 || Math.abs(sp - n) / n < 0.02))) { r.p = ''; r.pt = vp.now; r.wt = sale ? vp.was : ''; }
+      // The page's data keeps a higher (regular) price than the one on screen: that's a sale.
+      else if (!sale && sp > n * 1.02 && sp < n * 5) { r.wt = r.p; r.p = ''; r.pt = vp.now; }
     }
   }
   if (!r.p && !r.pt) {
