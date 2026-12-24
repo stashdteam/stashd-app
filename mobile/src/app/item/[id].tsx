@@ -195,17 +195,18 @@ export default function ItemScreen() {
                 </Text>
               ) : null}
 
-              <View style={s.checkRow}>
-                <Text style={[s.checked, { color: t.muted }]}>
-                  {it.last_checked_at ? `Checked ${ago(it.last_checked_at)}` : 'Checked automatically about once a day'}
-                </Text>
-                {it.url ? (
+              {it.url ? (
+                // Price checks only for items with a store link (not ones added by hand).
+                <View style={s.checkRow}>
+                  <Text style={[s.checked, { color: t.muted }]}>
+                    {it.last_checked_at ? `Checked ${ago(it.last_checked_at)}` : 'Checked automatically about once a day'}
+                  </Text>
                   <Pressable accessibilityRole="button" onPress={refresh} disabled={checking} style={[s.refresh, s.refreshRow]} hitSlop={6}>
                     {checking ? null : <Icon name="refresh" size={13} color={t.accent} />}
                     <Text style={[s.refreshText, { color: t.accent }]}>{checking ? 'Checking…' : 'Refresh price'}</Text>
                   </Pressable>
-                ) : null}
-              </View>
+                </View>
+              ) : null}
               {note2 ? <Text style={[s.note2, { color: t.text }]} accessibilityLiveRegion="polite">{note2}</Text> : null}
 
               <View style={[s.switchRow, { borderColor: t.line }]}>

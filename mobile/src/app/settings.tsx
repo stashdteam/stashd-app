@@ -128,6 +128,9 @@ export default function Settings() {
           <Text style={[s.small, { color: t.muted }]}>Your currency</Text>
           <Chips items={CURRENCIES.map((c) => ({ id: c, label: c }))} value={currency} onChange={setCurrency} label="Your currency" />
           <Text style={[s.help, { color: t.muted }]}>Totals and budgets use this. Other currencies are converted at today's rate.</Text>
+          <Text style={[s.credit, { color: t.muted }]} accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://www.exchangerate-api.com')}>
+            Rates by Exchange Rate API
+          </Text>
           {err ? <Text style={s.err}>{err}</Text> : null}
           {msg ? <Text style={[s.ok, { color: t.text }]}>{msg}</Text> : null}
           <Button title="Save" onPress={save} busy={busy} />
@@ -159,7 +162,6 @@ export default function Settings() {
             <Link label="Help and contact" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'support.html')} />
             <Link label="Terms of use" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html')} />
             <Link label="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html')} />
-            <Link label="Rates By Exchange Rate API" onPress={() => WebBrowser.openBrowserAsync('https://www.exchangerate-api.com')} />
             <Pressable accessibilityRole="button" onPress={deleteAccount} style={s.link}>
               <Text style={s.danger}>Delete account</Text>
             </Pressable>
@@ -211,6 +213,7 @@ const s = StyleSheet.create({
   small: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 4 },
   value: { fontSize: 16, marginBottom: 18 },
   help: { fontSize: 13, marginTop: 6, marginBottom: 18 },
+  credit: { fontSize: 11, marginTop: -14, marginBottom: 10, paddingVertical: 6, alignSelf: 'flex-start' },
   err: { color: '#B3261E', fontSize: 14, marginBottom: 10 },
   ok: { fontSize: 14, marginBottom: 10 },
   section: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 28, paddingTop: 18 },
