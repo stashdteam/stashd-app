@@ -1,25 +1,90 @@
 /* Stashd: "Run JavaScript on Web Page" script for the iPhone Shortcut.
    Runs inside the store page in your own Safari and returns a Stashd link with the product details.
-   The Shortcut's next action, "Open URLs", opens that link. */
+   The Shortcut's next action, "Open URLs", opens that link.
+   MADE BY scripts/build-shortcut.mjs from mobile/src/lib/page-core.ts: edit that file, not this one. */
 var STASHD = 'https://stashdteam.github.io/stashd-app/';
-var q = function (s) { var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; };
-var txt = function (e) { return e ? (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) : ''; };
-// Amazon (any country, also amzn.eu / amzn.to short links): its own layout, no product data for Google.
-// Reads only this product's price and photos, never the "related products" strips.
+
+var SKIP = '[class*="related" i], [class*="recommend" i], [class*="sponsor" i], [class*="similar" i], [class*="upsell" i], [class*="recently" i], [class*="cross-sell" i], [class*="you-may" i], [id*="related" i], [id*="recommend" i], [id*="sims" i], aside, footer, nav';
+var BAD_IMG = /^data:|\.svg(\?|$)|logo|icon|sprite|blank\.|placeholder|spacer|transparent|loading|lazy-?load|1x1|pixel|badge|flag/i;
+function stashdQ(s) { var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; }
+function stashdTxt(e) { return e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+function stashdAbs(u) {
+  if (!u || typeof u !== 'string') return '';
+  try { var x = new URL(u.trim(), location.href); if (!/^https?:$/.test(x.protocol)) return ''; x.protocol = 'https:'; return x.href; } catch (e) { return ''; }
+}
+// "1.299,00 €" → 1299, "AED 1,299.00" → 1299
+function stashdNum(s) {
+  var n = (String(s == null ? '' : s).match(/\d[\d.,\s]*/) || [''])[0].replace(/\s/g, '');
+  var d = n.lastIndexOf('.'), c = n.lastIndexOf(',');
+  if (d >= 0 && c >= 0) n = c > d ? n.replace(/\./g, '').replace(',', '.') : n.replace(/,/g, '');
+  else if (c >= 0) n = /,\d{3}$/.test(n) ? n.replace(/,/g, '') : n.replace(',', '.');
+  var v = parseFloat(n); return isFinite(v) && v > 0 ? v : null;
+}
+// A {...} block starting at src[i], strings and nesting respected.
+function stashdBlock(src, i) {
+  if (i < 0) return '';
+  var d = 0, q = '', esc = false;
+  for (var k = i; k < src.length && k < i + 400000; k++) {
+    var ch = src.charAt(k);
+    if (q) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === q) q = ''; continue; }
+    if (ch === '"' || ch === "'") q = ch;
+    else if (ch === '{') d++;
+    else if (ch === '}') { d--; if (!d) return src.slice(i, k + 1); }
+  }
+  return '';
+}
+// The best picture an <img> can give: zoom / lazy-load attributes, the biggest srcset entry, then src.
+function stashdImgSrc(el) {
+  var ss = el.getAttribute('data-srcset') || el.getAttribute('srcset') || '', best = '', bw = 0;
+  // srcset = "url 1x, url 2x" — addresses may contain commas themselves (qlt=80,1), so walk the words.
+  var parts = ss.trim() ? ss.trim().split(/\s+/) : [], k = 0;
+  while (k < parts.length) {
+    var url = parts[k], w = 1;
+    if (!/,$/.test(url) && parts[k + 1] && /^[\d.]+[wx],?$/.test(parts[k + 1])) { w = parseFloat(parts[k + 1]); k += 2; } else k += 1;
+    url = url.replace(/,$/, '');
+    if (url && w >= bw) { bw = w; best = url; }
+  }
+  return el.getAttribute('data-zoom-image') || el.getAttribute('data-zoom') || el.getAttribute('data-large') || el.getAttribute('data-full') ||
+    best || el.getAttribute('data-src') || el.getAttribute('data-lazy') || el.getAttribute('data-original') || el.currentSrc || el.src || '';
+}
+function stashdStruck(el) {
+  if (el.closest('del, s, strike, [class*="old" i], [class*="was" i], [class*="regular" i], [class*="compare" i], [class*="original" i], [class*="before" i], [class*="strike" i], [class*="crossed" i], [class*="has--special" i], [class*="list-price" i], [class*="listprice" i]')) return true;
+  for (var a = el, n = 0; a && n < 4; a = a.parentElement, n++) {
+    var cs = getComputedStyle(a);
+    if (/line-through/.test(cs.textDecorationLine || cs.textDecoration || '')) return true;
+  }
+  return false;
+}
+// The prices shown on screen next to the product: { now, was } (was = crossed out).
+function stashdVisiblePrice() {
+  var h1 = document.querySelector('h1');
+  var els = document.querySelectorAll('[class*="price" i], [data-testid*="price" i], [itemprop=price], del, s, ins');
+  var now = '', was = '';
+  for (var i = 0; i < els.length && !(now && was); i++) {
+    var el = els[i], t = stashdTxt(el);
+    if (!/\d/.test(t) || t.length > 24 || /%|\boff\b|save/i.test(t)) continue;
+    if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          // a wrapper holding two prices
+    if (el.closest(SKIP) || !el.getClientRects().length) continue;    // other products, hidden copies
+    if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; // banners above the product
+    if (stashdStruck(el)) { if (!was) was = t; } else if (!now) now = t;
+  }
+  return { now: now, was: was };
+}
+
+// Amazon (any country, also amzn.eu / amzn.to links): its own layout, no product data for Google.
 function stashdAmazon(r) {
   if (!/amazon\.|amzn\./i.test(location.hostname)) return null;
   var $ = function (s, root) { return (root || document).querySelector(s); };
-  var tx = function (e) { return e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
   if (!$('#productTitle, #title, #dp, #ppd')) return null;
-  var t = tx($('#productTitle')) || tx($('#title'));
+  var t = stashdTxt($('#productTitle')) || stashdTxt($('#title'));
   if (t) r.t = t;
-  var by = tx($('#bylineInfo'));
+  var by = stashdTxt($('#bylineInfo'));
   if (by) r.b = by.replace(/^[^:]{0,30}:\s*/, '').replace(/^visit the\s+/i, '').replace(/\s+store$/i, '').trim();
   var money = function (el) {
     if (!el) return '';
-    var o = tx($('.a-offscreen', el));
+    var o = stashdTxt($('.a-offscreen', el));
     if (/\d/.test(o)) return o;
-    var w = tx($('.a-price-whole', el)), f = tx($('.a-price-fraction', el)), s = tx($('.a-price-symbol', el));
+    var w = stashdTxt($('.a-price-whole', el)), f = stashdTxt($('.a-price-fraction', el)), s = stashdTxt($('.a-price-symbol', el));
     return w ? s + w.replace(/[.,]$/, '') + (f ? '.' + f : '') : '';
   };
   var roots = ['#corePrice_feature_div', '#corePriceDisplay_desktop_feature_div', '#corePrice_desktop', '#corePrice_mobile_feature_div',
@@ -37,7 +102,7 @@ function stashdAmazon(r) {
   }
   if (!now) {
     var olds = ['#priceblock_dealprice', '#priceblock_ourprice', '#priceblock_saleprice', '#price_inside_buybox', '#kindle-price', '#sns-base-price'];
-    for (var k = 0; k < olds.length && !now; k++) { var e = tx($(olds[k])); if (/\d/.test(e)) now = e; }
+    for (var k = 0; k < olds.length && !now; k++) { var e = stashdTxt($(olds[k])); if (/\d/.test(e)) now = e; }
   }
   if (!now) {
     try {
@@ -51,30 +116,37 @@ function stashdAmazon(r) {
     var bp = $('#attach-base-product-price'), bc = $('#attach-currency-of-preference');
     if (bp && bp.value) { r.p = bp.value; if (bc && bc.value) r.c = bc.value; }
   }
-  var av = tx($('#availability'));
-  r.s = !!$('#outOfStock') || /currently unavailable|out of stock|غير متوفر|غير متاح/i.test(av);
-  // Photos: the gallery data of this product (colorImages), else the main picture and its thumbnails.
-  var ims = [], data = '';
+  r.s = !!$('#outOfStock') || /currently unavailable|out of stock|غير متوفر|غير متاح/i.test(stashdTxt($('#availability')));
+  // Photos: this product's gallery (colorImages). Phone pages list every colour as JSON ("large" first);
+  // computer pages use 'initial' with single quotes ("hiRes" first). One photo per entry: hiRes, else large.
+  var ims = [], data = '', src = '';
   document.querySelectorAll('script:not([src])').forEach(function (s) {
     if (data) return;
-    var c = s.textContent || '', at = c.indexOf('colorImages');
-    if (at >= 0) data = c.slice(at, at + 80000);
+    var c = s.textContent || '', at = c.search(/["']colorImages["']\s*:\s*\{/);
+    if (at >= 0) { src = c; data = stashdBlock(c, c.indexOf('{', at)); }
   });
-  var stop = data.search(/colorToAsin|heroImage|landingAsinColor/);
-  if (stop > 0) data = data.slice(0, stop);
-  var m, re = /"hiRes"\s*:\s*(null|"[^"]*")[^{}]*?"large"\s*:\s*"(https:[^"]+)"/g;   // one photo per gallery entry: hiRes, else large
-  while ((m = re.exec(data))) ims.push(m[1] !== 'null' ? JSON.parse(m[1]) : m[2]);
+  var color = (src.match(/["']landingAsinColor["']\s*:\s*["']([^"']*)["']/) || [])[1];
+  var list = null;
+  try { var all = JSON.parse(data); list = all.initial || (color && all[color]) || all[Object.keys(all)[0]]; } catch (e3) {}
+  if (list && list.forEach) list.forEach(function (x) { if (x && (x.hiRes || x.large)) ims.push(x.hiRes || x.large); });
+  else {
+    var m, re = /"(large|hiRes)"\s*:\s*(null|"[^"]*")/g, cur = {};
+    while ((m = re.exec(data))) {
+      cur[m[1]] = m[2] === 'null' ? '' : JSON.parse(m[2]);
+      if ('large' in cur && 'hiRes' in cur) { ims.push(cur.hiRes || cur.large); cur = {}; }
+    }
+  }
   if (!ims.length) {
     var main = $('#landingImage, #imgTagWrapperId img, #main-image, #imgBlkFront, img[data-a-hires], img[data-old-hires]');
     if (main) {
       var hi = main.getAttribute('data-old-hires') || main.getAttribute('data-a-hires'), dyn = main.getAttribute('data-a-dynamic-image');
       if (hi) ims.push(hi);
-      else if (dyn) { try { ims.push(Object.keys(JSON.parse(dyn))[0]); } catch (e3) {} }
+      else if (dyn) { try { ims.push(Object.keys(JSON.parse(dyn))[0]); } catch (e4) {} }
       if (main.currentSrc || main.src) ims.push(main.currentSrc || main.src);
     }
     document.querySelectorAll('#altImages img, #imageBlock img, #image-block img, #main-image-container img, #imageBlock_feature_div img').forEach(function (x) {
-      var src = x.getAttribute('data-a-hires') || x.getAttribute('data-old-hires') || x.currentSrc || x.src;
-      if (src) ims.push(src);
+      var s2 = x.getAttribute('data-a-hires') || x.getAttribute('data-old-hires') || x.currentSrc || x.src;
+      if (s2) ims.push(s2);
     });
   }
   var seen = {}, out = [];
@@ -87,72 +159,90 @@ function stashdAmazon(r) {
   if (out.length) r.i = out[0];
   return out.slice(0, 10);
 }
-var SKIP = '[class*="related" i], [class*="recommend" i], [class*="sponsor" i], [class*="similar" i], [class*="upsell" i], [class*="recently" i], [id*="related" i], [id*="recommend" i], [id*="sims" i], aside, footer';
-var imgs = [];
-var r = {
-  u: location.href,
-  t: q('meta[property="og:title"]') || document.title,
-  b: q('meta[property="og:site_name"]'),
-  i: q('meta[property="og:image"]'),
-  p: q('meta[property="product:price:amount"]') || q('meta[property="og:price:amount"]') || q('[itemprop=price][content]'),
-  c: q('meta[property="product:price:currency"]') || q('meta[property="og:price:currency"]') || q('[itemprop=priceCurrency][content]')
-};
-document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
-  try {
-    [].concat(JSON.parse(s.textContent)).forEach(function f(n) {
-      if (!n || typeof n !== 'object') return;
-      if (n['@graph']) [].concat(n['@graph']).forEach(f);
-      if (!/Product/.test([].concat(n['@type']).join(' '))) return;
-      var o = [].concat(n.offers || [])[0] || {};
-      if (o.offers) o = [].concat(o.offers)[0] || o;
-      r.t = n.name || r.t;
-      r.b = (n.brand && (n.brand.name || (typeof n.brand === 'string' ? n.brand : ''))) || r.b;
-      var ims = [].concat(n.image || []).map(function (x) { return x && (x.url || x); }).filter(Boolean);
-      r.i = ims[0] || r.i; imgs = imgs.concat(ims);
-      r.p = o.price || o.lowPrice || r.p;
-      r.c = o.priceCurrency || r.c;
-      if (o.availability) r.s = /OutOfStock|SoldOut/i.test(o.availability);
-    });
-  } catch (e) {}
-});
-var az = stashdAmazon(r);
-if (az) imgs = az;
-if (!r.p && !r.pt) {
-  // No structured price: look for the visible one, most specific selectors first, skipping crossed-out prices.
-  var pick = function (sels, wantOld) {
-    for (var i = 0; i < sels.length; i++) {
-      var els = document.querySelectorAll(sels[i]);
-      for (var j = 0; j < els.length; j++) {
-        var el = els[j], t = txt(el);
-        if (!/\d/.test(t) || t.length > 24) continue;
-        if (!wantOld && el.closest('del, s, [class*="old" i], [class*="compare" i], [class*="crossed" i], [class*="original" i]')) continue;
-        return t;
-      }
-    }
-    return '';
+
+function stashdRead() {
+  var imgs = [];
+  var r = {
+    u: location.href,
+    t: stashdQ('meta[property="og:title"]') || document.title,
+    b: stashdQ('meta[property="og:site_name"]'),
+    i: stashdQ('meta[property="og:image"]') || stashdQ('meta[property="og:image:secure_url"]') || stashdQ('meta[name="twitter:image"]'),
+    p: stashdQ('meta[property="product:price:amount"]') || stashdQ('meta[property="og:price:amount"]') || stashdQ('[itemprop=price][content]'),
+    c: stashdQ('meta[property="product:price:currency"]') || stashdQ('meta[property="og:price:currency"]') || stashdQ('[itemprop=priceCurrency][content]'),
+    vis: false
   };
-  r.pt = pick(['[itemprop=price]', '[class*="money-amount__main" i]', '[class*="price-current" i]', '[class*="current-price" i]', '[class*="sale-price" i]', '[class*="price__current" i]', '[class*="product-price" i] span', '[class*="price" i] span', '[class*="price" i]'], false);
-  r.wt = pick(['[class*="price" i] del', '[class*="price" i] s', 'del', 's', '[class*="old-price" i]', '[class*="price-old" i]', '[class*="compare" i]', '[class*="crossed" i]', '[class*="original-price" i]'], true);
+  document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
+    try {
+      [].concat(JSON.parse(s.textContent)).forEach(function f(n) {
+        if (!n || typeof n !== 'object') return;
+        if (n['@graph']) [].concat(n['@graph']).forEach(f);
+        if (n.hasVariant) [].concat(n.hasVariant).slice(0, 1).forEach(f);
+        if (!/Product/.test([].concat(n['@type']).join(' '))) return;
+        var o = [].concat(n.offers || [])[0] || {};
+        if (o.offers) o = [].concat(o.offers)[0] || o;
+        r.t = n.name || r.t;
+        r.b = (n.brand && (n.brand.name || (typeof n.brand === 'string' ? n.brand : ''))) || r.b;
+        var ims = [].concat(n.image || []).map(function (x) { return x && (x.url || x.contentUrl || x); }).filter(function (x) { return typeof x === 'string'; });
+        r.i = ims[0] || r.i; imgs = imgs.concat(ims);
+        r.p = o.price || o.lowPrice || (o.priceSpecification && o.priceSpecification.price) || r.p;
+        r.c = o.priceCurrency || (o.priceSpecification && o.priceSpecification.priceCurrency) || r.c;
+        if (o.availability) r.s = /OutOfStock|SoldOut/i.test(o.availability);
+      });
+    } catch (e) {}
+  });
+  var az = stashdAmazon(r);
+  if (az) { imgs = az; r.vis = !!r.pt; }
+  else {
+    // What the shopper actually sees wins over the page's data for Google, which often keeps the
+    // regular price during a sale (e.g. H&M Middle East: AED 80, was 139).
+    var vp = stashdVisiblePrice(), n = stashdNum(vp.now), w = stashdNum(vp.was), sp = stashdNum(r.p);
+    if (n) {
+      r.vis = true;
+      var sale = w && n < w;
+      if (!sp || (sale && (Math.abs(sp - w) / w < 0.02 || Math.abs(sp - n) / n < 0.02))) { r.p = ''; r.pt = vp.now; r.wt = sale ? vp.was : ''; }
+    }
+  }
+  if (!r.p && !r.pt) {
+    // Price data the page keeps for its own app (e.g. Sephora: "listPrice":"$22.00")
+    var all = ''; document.querySelectorAll('script:not([src])').forEach(function (s) { if (all.length < 3e6) all += s.textContent; });
+    var sl = all.match(/"(?:salePrice|specialPrice|currentPrice|finalPrice)"\s*:\s*"?([£$€]?\s?\d[\d.,]*)/i);
+    var ls = all.match(/"(?:listPrice|regularPrice|originalPrice)"\s*:\s*"?([£$€]?\s?\d[\d.,]*)/i) || all.match(/"price"\s*:\s*"([£$€]\s?\d[\d.,]*)"/i);
+    if (sl || ls) { r.pt = (sl || ls)[1]; if (sl && ls) r.wt = ls[1]; }
+  }
+  // Photos: structured data + every og:image, then the product's own gallery on the page.
+  if (!az) document.querySelectorAll('meta[property="og:image"]').forEach(function (m) { imgs.push(m.getAttribute('content')); });
+  var distinct = {};
+  imgs.forEach(function (u) { if (u && !BAD_IMG.test(u)) distinct[stashdAbs(u).replace(/[?#].*$/, '')] = 1; });
+  if (!az && Object.keys(distinct).length < 3) {   // the same photo listed per size counts once
+    var gal = [];
+    document.querySelectorAll('main img, [class*="product" i] img, [class*="gallery" i] img, [class*="slider" i] img, [class*="swiper" i] img, [class*="carousel" i] img, [class*="zoom" i] img, [class*="media" i] img, picture img').forEach(function (el) {
+      if (el.closest(SKIP)) return;   // other products: related, recommended, sponsored, recently viewed
+      var box = el.getBoundingClientRect();
+      var big = el.naturalWidth >= 300 || (!el.complete || !el.naturalWidth ? box.width >= 120 || el.hasAttribute('data-src') || el.hasAttribute('data-srcset') : false);
+      if (big) gal.push(stashdImgSrc(el));
+    });
+    // <picture> galleries often keep the real photo only in <source srcset> (the <img> is a blank placeholder).
+    document.querySelectorAll('picture source[srcset], picture source[data-srcset]').forEach(function (el) {
+      if (!el.closest(SKIP)) gal.push(stashdImgSrc(el));
+    });
+    // Keep the photos that carry the same product code as the main photo (e.g. R04705314, 13450471).
+    var codes = (stashdAbs(r.i || imgs[0] || '').replace(/^https?:\/\/[^/]+/, '').match(/\d{6,}/g) || []);
+    var same = gal.filter(function (u) { return codes.some(function (c) { return u.indexOf(c) >= 0; }); });
+    imgs = imgs.concat(same.length ? same : gal);
+  }
+  var seen = {};
+  r.im = imgs.map(stashdAbs).filter(function (u) {
+    if (!u || BAD_IMG.test(u)) return false;
+    var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '');
+    if (seen[k]) return false; seen[k] = 1; return true;
+  }).slice(0, 10);
+  // The cover must be a real, full web address (some stores give "/images/…" or "//cdn…").
+  r.i = stashdAbs(r.i);
+  if (!r.i || BAD_IMG.test(r.i)) r.i = r.im[0] || '';
+  if (!az && r.s == null) r.s = /\b(sold out|out of stock|agotado|nicht verfügbar|غير متوفر|نفذت الكمية)\b/i.test(stashdTxt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
+  return r;
 }
-if (!r.p && !r.pt) {
-  // Price data the page loads for its own app (e.g. Sephora: "listPrice":"$22.00")
-  var all = ''; document.querySelectorAll('script:not([src])').forEach(function (s) { if (all.length < 3e6) all += s.textContent; });
-  var sale = all.match(/"(?:salePrice|currentPrice|finalPrice)"\s*:\s*"?([£$€]?\s?\d[\d.,]*)/i);
-  var list = all.match(/"(?:listPrice|regularPrice|originalPrice)"\s*:\s*"?([£$€]?\s?\d[\d.,]*)/i) || all.match(/"price"\s*:\s*"([£$€]\s?\d[\d.,]*)"/i);
-  if (sale || list) { r.pt = (sale || list)[1]; if (sale && list) r.wt = list[1]; }
-}
-// All product photos (up to 8): structured data, every og:image, then big images on the page
-if (!az) document.querySelectorAll('meta[property="og:image"]').forEach(function (m) { imgs.push(m.getAttribute('content')); });
-if (!az && imgs.length < 3) document.querySelectorAll('main img, [class*="product" i] img, [class*="gallery" i] img').forEach(function (el) {
-  if (el.closest(SKIP)) return;   // other products: related, recommended, sponsored
-  if ((el.naturalWidth || el.width) >= 300) imgs.push(el.currentSrc || el.src);
-});
-var seen = {};
-r.im = imgs.filter(function (u) {
-  if (!u || /^data:|\.svg(\?|$)|logo|icon|sprite/i.test(u)) return false;
-  try { u = new URL(u, location.href).href; } catch (e) { return false; }
-  var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '');
-  if (seen[k]) return false; seen[k] = 1; return true;
-}).map(function (u) { return new URL(u, location.href).href; }).slice(0, 10);
-if (!az && r.s == null) r.s = /\b(sold out|out of stock|agotado)\b/i.test(txt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
+
+var r = stashdRead();
+delete r.vis;
 completion(STASHD + '?d=' + encodeURIComponent(JSON.stringify(r)));

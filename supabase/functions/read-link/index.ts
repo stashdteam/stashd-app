@@ -104,7 +104,7 @@ function abs(u: unknown, base: URL): string {
   if (!u) return "";
   if (typeof u === "object") u = (u as Record<string, unknown>).url || (u as Record<string, unknown>).contentUrl || "";
   if (Array.isArray(u)) u = u[0];
-  try { const r = new URL(String(u).replace(/^\/\//, "https://"), base); return /^https?:$/.test(r.protocol) ? r.href : ""; } catch { return ""; }
+  try { const r = new URL(String(u).replace(/^\/\//, "https://"), base); if (!/^https?:$/.test(r.protocol)) return ""; r.protocol = "https:"; return r.href; } catch { return ""; }
 }
 
 // 1) Shopify stores expose clean product data at /products/<handle>.js
@@ -133,23 +133,52 @@ async function shopify(u: URL): Promise<Product | null> {
   };
 }
 
+// A {...} block starting at src[i], strings and nesting respected.
+function block(src: string, i: number): string {
+  if (i < 0) return "";
+  let d = 0, q = "", esc = false;
+  for (let k = i; k < src.length && k < i + 400000; k++) {
+    const ch = src[k];
+    if (q) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === q) q = ""; continue; }
+    if (ch === '"' || ch === "'") q = ch;
+    else if (ch === "{") d++;
+    else if (ch === "}") { d--; if (!d) return src.slice(i, k + 1); }
+  }
+  return "";
+}
+
 // Amazon (any country): no product data for Google, so read its own layout. Only this product's
 // price box and gallery, never the service add-ons or "related products" strips.
 function amazon(html: string, base: URL, out: Product) {
-  if (!/amazon\.|amzn\./i.test(base.hostname) || !/id=["']productTitle["']/.test(html)) return;
+  if (!/amazon\.|amzn\./i.test(base.hostname) || !/id=["'](?:productTitle|title|ppd|dp)["']/.test(html)) return;
   const strip = (x = "") => decode(x.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "));
-  const t = strip(html.match(/id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i)?.[1]);
+  const t = strip(html.match(/id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i)?.[1]) || strip(html.match(/id=["']title["'][^>]*>([\s\S]*?)<\/(?:span|h1)>/i)?.[1]);
   if (t) out.title = t;
   const by = strip(html.match(/id=["']bylineInfo["'][^>]*>([\s\S]*?)<\/a>/i)?.[1]);
   if (by) out.brand = by.replace(/^[^:]{0,30}:\s*/, "").replace(/^visit the\s+/i, "").replace(/\s+store$/i, "").trim();
   let now = "", was = "";
-  const at = html.search(/id=["'](?:corePrice_feature_div|corePriceDisplay_desktop_feature_div|corePrice_desktop|corePrice_mobile_feature_div|apex_desktop|apex_offerDisplay_mobile|apex_mobile_feature_div)["']/);
+  const at = html.search(/id=["'](?:corePrice_feature_div|corePriceDisplay_desktop_feature_div|corePrice_desktop|corePrice_mobile_feature_div|corePriceDisplay_mobile_feature_div|apex_desktop|apex_offerDisplay_mobile|apex_mobile_feature_div)["']|class=["'][^"']*apex-core-price-identifier/);
   if (at >= 0) {
-    const seg = html.slice(at, at + 20000);
-    for (const m of seg.matchAll(/<span[^>]*class=["']a-price([^"']*)["']([^>]*)>\s*<span[^>]*class=["']a-offscreen["'][^>]*>([^<]+)</g)) {
+    const seg = html.slice(at, at + 30000);
+    // One price: the hidden full text (a-offscreen), or symbol + whole + fraction on phone pages.
+    const money = (chunk: string) => {
+      const off = strip(chunk.match(/class=["']a-offscreen["'][^>]*>([^<]*)</)?.[1]);
+      if (/\d/.test(off)) return off;
+      const sym = strip(chunk.match(/class=["']a-price-symbol["'][^>]*>([^<]*)</)?.[1]);
+      const whole = (chunk.match(/class=["']a-price-whole["'][^>]*>([\d.,\s]*)/)?.[1] || "").replace(/[.,\s]+$/, "");
+      const frac = chunk.match(/class=["']a-price-fraction["'][^>]*>(\d*)/)?.[1];
+      return whole ? sym + whole + (frac ? "." + frac : "") : "";
+    };
+    const starts = [...seg.matchAll(/<span[^>]*class=["']a-price(?![\w-])([^"']*)["']([^>]*)>/g)];
+    for (let k = 0; k < starts.length; k++) {
+      const m = starts[k], end = k + 1 < starts.length ? starts[k + 1].index! : m.index! + 800;
       const strike = /a-text-price/.test(m[1]) || /data-a-strike/.test(m[2]);
-      if (!strike && !now) now = m[3];
-      else if (strike && now && !was) was = m[3];
+      const val = money(seg.slice(m.index!, Math.min(end, m.index! + 800)));
+      if (!val) continue;
+      const before = seg.slice(Math.max(0, m.index! - 300), m.index!);
+      if (/basisPrice|pricePerUnit|unitPrice/.test(before.slice(-200)) && !strike) continue;
+      if (!strike && !now) now = val;
+      else if (strike && now && !was) was = val;
       if (now && was) break;
     }
   }
@@ -167,10 +196,22 @@ function amazon(html: string, base: URL, out: Product) {
   }
   const av = strip(html.match(/id=["']availability["'][^>]*>([\s\S]{0,400}?)<\/div>/i)?.[1]);
   out.sold_out = /id=["']outOfStock["']/.test(html) || /currently unavailable|out of stock|غير متوفر|غير متاح/i.test(av);
-  let data = ""; const ci = html.indexOf("colorImages");
-  if (ci >= 0) { data = html.slice(ci, ci + 80000); const stop = data.search(/colorToAsin|heroImage|landingAsinColor/); if (stop > 0) data = data.slice(0, stop); }
+  // Gallery data: phone pages list every colour as JSON ("large" first); computer pages use 'initial'
+  // with single quotes ("hiRes" first). One photo per entry: hiRes, else large.
   const ims: string[] = [];
-  for (const m of data.matchAll(/"hiRes"\s*:\s*(null|"[^"]*")[^{}]*?"large"\s*:\s*"(https:[^"]+)"/g)) ims.push(m[1] !== "null" ? JSON.parse(m[1]) : m[2]);
+  const gi = html.search(/["']colorImages["']\s*:\s*\{/);
+  const data = gi >= 0 ? block(html, html.indexOf("{", gi)) : "";
+  const color = html.match(/["']landingAsinColor["']\s*:\s*["']([^"']*)["']/)?.[1];
+  let gallery: any[] | null = null;
+  try { const all = JSON.parse(data); gallery = all.initial || (color && all[color]) || all[Object.keys(all)[0]]; } catch { /* not JSON */ }
+  if (Array.isArray(gallery)) gallery.forEach((x) => { if (x && (x.hiRes || x.large)) ims.push(x.hiRes || x.large); });
+  else {
+    let cur: Record<string, string> = {};
+    for (const m of data.matchAll(/"(large|hiRes)"\s*:\s*(null|"[^"]*")/g)) {
+      cur[m[1]] = m[2] === "null" ? "" : JSON.parse(m[2]);
+      if ("large" in cur && "hiRes" in cur) { ims.push(cur.hiRes || cur.large); cur = {}; }
+    }
+  }
   if (!ims.length) {
     const hi = html.match(/id=["']landingImage["'][^>]*data-old-hires=["']([^"']+)["']/i)?.[1] || html.match(/data-a-hires=["']([^"']+)["']/i)?.[1];
     if (hi) ims.push(hi);
@@ -184,6 +225,39 @@ function amazon(html: string, base: URL, out: Product) {
   }
   if (list.length) { out.image_url = list[0]; out.images = list.slice(0, 10); }
   out.amazon = true;
+}
+
+// Sales the page's data for Google doesn't show (it often keeps the regular price, e.g. H&M Middle East),
+// read from the usual sale / old-price labels; and <picture> galleries for pages with few photos.
+function saleAndGallery(html: string, base: URL, out: Product) {
+  const val = (re: RegExp) => {
+    const m = html.match(re);
+    if (!m) return null;
+    const text = m[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);   // the first number inside the label
+    return /\d/.test(text) ? num(text.match(/\d[\d.,]*/)?.[0]) : null;
+  };
+  const sale = val(/class=["'][^"']*(?<!has--)(?:special--price|sale-price|price--sale|price-sale|final-price|price--final|now-price|price-now|price--current)[^"']*["'][^>]*>([\s\S]{0,300})/i);
+  const old = val(/class=["'][^"']*(?:has--special--price|old-price|price--old|was-price|price-was|compare-at|price--compare|regular-price|price--regular|original-price)[^"']*["'][^>]*>([\s\S]{0,300})/i);
+  if (sale && old && sale < old && (out.price == null || Math.abs(out.price - old) / old < 0.02)) { out.price = sale; out.was_price = old; }
+  const distinct = new Set((out.images || []).concat(out.image_url || "").filter(Boolean).map((u) => u.replace(/[?#].*$/, "")));
+  if (distinct.size >= 3) return;
+  const gal: string[] = [];
+  for (const m of html.matchAll(/<(?:source|img)\b[^>]*?\s(?:data-srcset|srcset|data-src|data-zoom-image)=["']([^"']+)["']/gi)) {
+    // "url 1x, url 2x": addresses may contain commas, so take the last address before a descriptor.
+    const words = decode(m[1]).trim().split(/\s+/);
+    let best = "", bw = 0;
+    for (let k = 0; k < words.length;) {
+      let url = words[k], w = 1;
+      if (!/,$/.test(url) && words[k + 1] && /^[\d.]+[wx],?$/.test(words[k + 1])) { w = parseFloat(words[k + 1]); k += 2; } else k += 1;
+      url = url.replace(/,$/, "");
+      if (url && w >= bw) { bw = w; best = url; }
+    }
+    if (best) gal.push(abs(best, base));
+  }
+  const codes = (out.image_url || "").replace(/^https?:\/\/[^/]+/, "").match(/\d{6,}/g) || [];
+  if (!codes.length) return;                          // without a product code we can't tell its photos from others
+  const same = gal.filter((u) => codes.some((c) => u.includes(c)));
+  if (same.length) out.images = uniqImages([out.image_url || ""].concat(out.images || [], same));
 }
 
 // 2) Any page: product data published for Google (JSON-LD) and social previews (Open Graph)
@@ -257,6 +331,7 @@ export function parseHtml(html: string, base: URL): Product {
     }
   }
   amazon(html, base, out);
+  if (!out.amazon) saleAndGallery(html, base, out);
   if (out.was_price != null && out.price != null && out.was_price <= out.price) out.was_price = null;
   out.images = out.amazon ? out.images : uniqImages([out.image_url || ""].concat(out.images || [], ogImgs));
   delete out.amazon;
