@@ -3,7 +3,16 @@
 // Run: node scripts/build-shortcut.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 const src = readFileSync(new URL('../mobile/src/lib/page-core.ts', import.meta.url), 'utf8');
-const core = src.slice(src.indexOf('String.raw`') + 11, src.lastIndexOf('`'));
+const raw = src.slice(src.indexOf('String.raw`') + 11, src.lastIndexOf('`'));
+// Paste-proof for the Shortcuts app: no "// " line comments (if lines get joined, one would swallow the
+// rest of the script: "Unexpected end of script") and plain ASCII only (non-English letters become \u escapes).
+const safe = (js) => js.split('\n').map((line) => {
+  const m = line.match(/^(\s*)\/\/ ?(.*)$/) || line.match(/^(.*?[;{}),])(\s+)\/\/ (.*)$/);
+  if (!m) return line;
+  if (m.length === 3) return m[1] + '/* ' + m[2].replace(/\*\//g, '* /') + ' */';
+  return m[1] + m[2] + '/* ' + m[3].replace(/\*\//g, '* /') + ' */';
+}).join('\n').replace(/[^\x00-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+const core = safe(raw);
 const out = `/* Stashd: "Run JavaScript on Web Page" script for the iPhone Shortcut.
    Runs inside the store page in your own Safari and returns a Stashd link with the product details.
    The Shortcut's next action, "Open URLs", opens that link.
@@ -14,7 +23,7 @@ var r = stashdRead();
 delete r.vis;
 completion(STASHD + '?d=' + encodeURIComponent(JSON.stringify(r)));
 `;
-writeFileSync(new URL('../shortcut.js', import.meta.url), out);
+writeFileSync(new URL('../shortcut.js', import.meta.url), safe(out));
 console.log('shortcut.js written', out.length, 'chars');
 
 // testing/page-check.js: a "Run JavaScript on Web Page" script for a diagnostic Shortcut. It returns a short
@@ -48,5 +57,5 @@ rep.dataImgs = (all.match(/https?:\\\\?\\/\\\\?\\/[^"'\\s]{5,120}\\.(?:jpe?g|png
 var out = JSON.stringify(rep); if (out.length > 9000) out = out.slice(0, 9000) + '…';
 completion('STASHD PAGE CHECK ' + out);
 `;
-writeFileSync(new URL('../testing/page-check.js', import.meta.url), check);
+writeFileSync(new URL('../testing/page-check.js', import.meta.url), safe(check));
 console.log('testing/page-check.js written', check.length, 'chars');

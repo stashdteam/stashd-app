@@ -12,7 +12,7 @@ function stashdAbs(u) {
   if (!u || typeof u !== 'string') return '';
   try { var x = new URL(u.trim(), location.href); if (!/^https?:$/.test(x.protocol)) return ''; x.protocol = 'https:'; return x.href; } catch (e) { return ''; }
 }
-// "1.299,00 €" → 1299, "AED 1,299.00" → 1299
+/* "1.299,00 \u20ac" \u2192 1299, "AED 1,299.00" \u2192 1299 */
 function stashdNum(s) {
   var n = (String(s == null ? '' : s).match(/\d[\d.,\s]*/) || [''])[0].replace(/\s/g, '');
   var d = n.lastIndexOf('.'), c = n.lastIndexOf(',');
@@ -20,7 +20,7 @@ function stashdNum(s) {
   else if (c >= 0) n = /,\d{3}$/.test(n) ? n.replace(/,/g, '') : n.replace(',', '.');
   var v = parseFloat(n); return isFinite(v) && v > 0 ? v : null;
 }
-// A {...} block starting at src[i], strings and nesting respected.
+/* A {...} block starting at src[i], strings and nesting respected. */
 function stashdBlock(src, i) {
   if (i < 0) return '';
   var d = 0, q = '', esc = false;
@@ -33,10 +33,10 @@ function stashdBlock(src, i) {
   }
   return '';
 }
-// The best picture an <img> can give: zoom / lazy-load attributes, the biggest srcset entry, then src.
+/* The best picture an <img> can give: zoom / lazy-load attributes, the biggest srcset entry, then src. */
 function stashdImgSrc(el) {
   var ss = el.getAttribute('data-srcset') || el.getAttribute('srcset') || '', best = '', bw = 0;
-  // srcset = "url 1x, url 2x" — addresses may contain commas themselves (qlt=80,1), so walk the words.
+  /* srcset = "url 1x, url 2x" \u2014 addresses may contain commas themselves (qlt=80,1), so walk the words. */
   var parts = ss.trim() ? ss.trim().split(/\s+/) : [], k = 0;
   while (k < parts.length) {
     var url = parts[k], w = 1;
@@ -55,7 +55,7 @@ function stashdStruck(el) {
   }
   return false;
 }
-// The prices shown on screen next to the product: { now, was } (was = crossed out).
+/* The prices shown on screen next to the product: { now, was } (was = crossed out). */
 function stashdVisiblePrice() {
   var h1 = document.querySelector('h1');
   var els = document.querySelectorAll('[class*="price" i], [data-testid*="price" i], [itemprop=price], del, s, ins');
@@ -63,12 +63,12 @@ function stashdVisiblePrice() {
   for (var i = 0; i < els.length && !(now && was); i++) {
     var el = els[i], t = stashdTxt(el);
     if (!/\d/.test(t) || t.length > 24 || /%|\boff\b|save/i.test(t)) continue;
-    if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          // a wrapper holding two prices
-    if (el.closest(SKIP) || !el.getClientRects().length) continue;    // other products, hidden copies
-    if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; // banners above the product
+    if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          /* a wrapper holding two prices */
+    if (el.closest(SKIP) || !el.getClientRects().length) continue;    /* other products, hidden copies */
+    if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; /* banners above the product */
     if (stashdStruck(el)) { if (!was) was = t; } else if (!now) { now = t; nowEl = el; }
   }
-  // No crossed-out price among the price labels: look around the price shown (any crossed-out number nearby).
+  /* No crossed-out price among the price labels: look around the price shown (any crossed-out number nearby). */
   for (var a = nowEl && nowEl.parentElement, up = 0; a && !was && up < 4; a = a.parentElement, up++) {
     var near = a.querySelectorAll('*');
     for (var k = 0; k < near.length && k < 60 && !was; k++) {
@@ -80,7 +80,7 @@ function stashdVisiblePrice() {
   return { now: now, was: was };
 }
 
-// Amazon (any country, also amzn.eu / amzn.to links): its own layout, no product data for Google.
+/* Amazon (any country, also amzn.eu / amzn.to links): its own layout, no product data for Google. */
 function stashdAmazon(r) {
   if (!/amazon\.|amzn\./i.test(location.hostname)) return null;
   var $ = function (s, root) { return (root || document).querySelector(s); };
@@ -125,9 +125,9 @@ function stashdAmazon(r) {
     var bp = $('#attach-base-product-price'), bc = $('#attach-currency-of-preference');
     if (bp && bp.value) { r.p = bp.value; if (bc && bc.value) r.c = bc.value; }
   }
-  r.s = !!$('#outOfStock') || /currently unavailable|out of stock|غير متوفر|غير متاح/i.test(stashdTxt($('#availability')));
-  // Photos: this product's gallery (colorImages). Phone pages list every colour as JSON ("large" first);
-  // computer pages use 'initial' with single quotes ("hiRes" first). One photo per entry: hiRes, else large.
+  r.s = !!$('#outOfStock') || /currently unavailable|out of stock|\u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631|\u063a\u064a\u0631 \u0645\u062a\u0627\u062d/i.test(stashdTxt($('#availability')));
+  /* Photos: this product's gallery (colorImages). Phone pages list every colour as JSON ("large" first); */
+  /* computer pages use 'initial' with single quotes ("hiRes" first). One photo per entry: hiRes, else large. */
   var ims = [], data = '', src = '';
   document.querySelectorAll('script:not([src])').forEach(function (s) {
     if (data) return;
@@ -161,7 +161,7 @@ function stashdAmazon(r) {
   var seen = {}, out = [];
   ims.forEach(function (u) {
     if (!/\/images\/I\//.test(u) || /play-icon|video|sprite|pixel/i.test(u)) return;
-    u = u.replace(/\._[^/]*_\.(jpe?g|png|webp|gif)$/i, '.$1');        // full size: drop ._AC_SX38_ etc.
+    u = u.replace(/\._[^/]*_\.(jpe?g|png|webp|gif)$/i, '.$1');        /* full size: drop ._AC_SX38_ etc. */
     var id = (u.match(/\/I\/([^./]+)/) || [])[1];
     if (!id || seen[id]) return; seen[id] = 1; out.push(u);
   });
@@ -202,41 +202,41 @@ function stashdRead() {
   var az = stashdAmazon(r);
   if (az) { imgs = az; r.vis = !!r.pt; }
   else {
-    // What the shopper actually sees wins over the page's data for Google, which often keeps the
-    // regular price during a sale (e.g. H&M Middle East: AED 80, was 139).
+    /* What the shopper actually sees wins over the page's data for Google, which often keeps the */
+    /* regular price during a sale (e.g. H&M Middle East: AED 80, was 139). */
     var vp = stashdVisiblePrice(), n = stashdNum(vp.now), w = stashdNum(vp.was), sp = stashdNum(r.p);
     if (n) {
       r.vis = true;
       var sale = w && n < w;
       if (!sp || (sale && (Math.abs(sp - w) / w < 0.02 || Math.abs(sp - n) / n < 0.02))) { r.p = ''; r.pt = vp.now; r.wt = sale ? vp.was : ''; }
-      // The page's data keeps a higher (regular) price than the one on screen: that's a sale.
+      /* The page's data keeps a higher (regular) price than the one on screen: that's a sale. */
       else if (!sale && sp > n * 1.02 && sp < n * 5) { r.wt = r.p; r.p = ''; r.pt = vp.now; }
     }
   }
   if (!r.p && !r.pt) {
-    // Price data the page keeps for its own app (e.g. Sephora: "listPrice":"$22.00")
+    /* Price data the page keeps for its own app (e.g. Sephora: "listPrice":"$22.00") */
     var all = ''; document.querySelectorAll('script:not([src])').forEach(function (s) { if (all.length < 3e6) all += s.textContent; });
-    var sl = all.match(/"(?:salePrice|specialPrice|currentPrice|finalPrice)"\s*:\s*"?([£$€]?\s?\d[\d.,]*)/i);
-    var ls = all.match(/"(?:listPrice|regularPrice|originalPrice)"\s*:\s*"?([£$€]?\s?\d[\d.,]*)/i) || all.match(/"price"\s*:\s*"([£$€]\s?\d[\d.,]*)"/i);
+    var sl = all.match(/"(?:salePrice|specialPrice|currentPrice|finalPrice)"\s*:\s*"?([\u00a3$\u20ac]?\s?\d[\d.,]*)/i);
+    var ls = all.match(/"(?:listPrice|regularPrice|originalPrice)"\s*:\s*"?([\u00a3$\u20ac]?\s?\d[\d.,]*)/i) || all.match(/"price"\s*:\s*"([\u00a3$\u20ac]\s?\d[\d.,]*)"/i);
     if (sl || ls) { r.pt = (sl || ls)[1]; if (sl && ls) r.wt = ls[1]; }
   }
-  // Photos: structured data + every og:image, then the product's own gallery on the page.
+  /* Photos: structured data + every og:image, then the product's own gallery on the page. */
   if (!az) document.querySelectorAll('meta[property="og:image"]').forEach(function (m) { imgs.push(m.getAttribute('content')); });
   var distinct = {};
   imgs.forEach(function (u) { if (u && !BAD_IMG.test(u)) distinct[stashdAbs(u).replace(/[?#].*$/, '')] = 1; });
-  if (!az && Object.keys(distinct).length < 3) {   // the same photo listed per size counts once
+  if (!az && Object.keys(distinct).length < 3) {   /* the same photo listed per size counts once */
     var gal = [];
     document.querySelectorAll('main img, [class*="product" i] img, [class*="gallery" i] img, [class*="slider" i] img, [class*="swiper" i] img, [class*="carousel" i] img, [class*="zoom" i] img, [class*="media" i] img, picture img').forEach(function (el) {
-      if (el.closest(SKIP)) return;   // other products: related, recommended, sponsored, recently viewed
+      if (el.closest(SKIP)) return;   /* other products: related, recommended, sponsored, recently viewed */
       var box = el.getBoundingClientRect();
       var big = el.naturalWidth >= 300 || (!el.complete || !el.naturalWidth ? box.width >= 120 || el.hasAttribute('data-src') || el.hasAttribute('data-srcset') : false);
       if (big) gal.push(stashdImgSrc(el));
     });
-    // <picture> galleries often keep the real photo only in <source srcset> (the <img> is a blank placeholder).
+    /* <picture> galleries often keep the real photo only in <source srcset> (the <img> is a blank placeholder). */
     document.querySelectorAll('picture source[srcset], picture source[data-srcset]').forEach(function (el) {
       if (!el.closest(SKIP)) gal.push(stashdImgSrc(el));
     });
-    // Keep the photos that carry the same product code as the main photo (e.g. R04705314, 13450471).
+    /* Keep the photos that carry the same product code as the main photo (e.g. R04705314, 13450471). */
     var codes = (stashdAbs(r.i || imgs[0] || '').replace(/^https?:\/\/[^/]+/, '').match(/\d{6,}/g) || []);
     var same = gal.filter(function (u) { return codes.some(function (c) { return u.indexOf(c) >= 0; }); });
     imgs = imgs.concat(same.length ? same : gal);
@@ -247,10 +247,10 @@ function stashdRead() {
     var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '');
     if (seen[k]) return false; seen[k] = 1; return true;
   }).slice(0, 10);
-  // The cover must be a real, full web address (some stores give "/images/…" or "//cdn…").
+  /* The cover must be a real, full web address (some stores give "/images/\u2026" or "//cdn\u2026"). */
   r.i = stashdAbs(r.i);
   if (!r.i || BAD_IMG.test(r.i)) r.i = r.im[0] || '';
-  if (!az && r.s == null) r.s = /\b(sold out|out of stock|agotado|nicht verfügbar|غير متوفر|نفذت الكمية)\b/i.test(stashdTxt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
+  if (!az && r.s == null) r.s = /\b(sold out|out of stock|agotado|nicht verf\u00fcgbar|\u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631|\u0646\u0641\u0630\u062a \u0627\u0644\u0643\u0645\u064a\u0629)\b/i.test(stashdTxt(document.querySelector('[class*="stock" i], [class*="availability" i], button[disabled][class*="add" i]')));
   return r;
 }
 
