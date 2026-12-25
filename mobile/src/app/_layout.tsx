@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, type Href } from
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, useColorScheme, View } from 'react-native';
 
+import { OpenCheck } from '@/components/open-check';
 import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
 import { Colors } from '@/constants/theme';
@@ -43,6 +44,7 @@ function Gate() {
   return (
     <>
     {Platform.OS !== 'web' ? <PushBridge /> : null}
+    {Platform.OS !== 'web' ? <OpenCheck /> : null}
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="item/[id]" />

@@ -73,3 +73,18 @@ if (report.slice(report.indexOf('`') + 1, report.lastIndexOf('`')).includes('`')
 writeFileSync(new URL('../mobile/src/lib/page-report.ts', import.meta.url), report);
 console.log('mobile/src/lib/page-report.ts written', report.length, 'chars');
 console.log('testing/page-check.js written', check.length, 'chars');
+
+// extension/reader.js: the same reader for the "Save to Stashd" browser extension (Chrome, Edge, Brave).
+// The extension runs it in the page when you click; its last line is the result it hands back.
+const ext = `/* Stashd browser extension: reads the product on this page when you click Save to Stashd.
+   MADE BY scripts/build-shortcut.mjs from mobile/src/lib/page-core.ts: edit that file, not this one. */
+${core}
+(function () { var r = stashdRead(); delete r.vis; return r; })();
+`;
+writeFileSync(new URL('../extension/reader.js', import.meta.url), ext);
+
+// bookmarklet.txt: a "Save to Stashd" bookmark for any desktop browser (drag it to the bookmarks bar).
+const bm = `(function(){var STASHD='https://stashdteam.github.io/stashd-app/';${core}
+var r=stashdRead();delete r.vis;window.open(STASHD+'?d='+encodeURIComponent(JSON.stringify(r)),'_blank');})();`;
+writeFileSync(new URL('../extension/bookmarklet.txt', import.meta.url), 'javascript:' + encodeURIComponent(bm.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*/g, '\n')));
+console.log('extension/reader.js and bookmarklet written');

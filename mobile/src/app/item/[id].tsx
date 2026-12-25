@@ -15,6 +15,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { usePageReader } from '@/components/page-reader';
 import { useAuth, useCurrency } from '@/lib/auth';
 import { isShein, pricesByLocation, sheinNote } from '@/lib/reader';
+import { sharePrice } from '@/lib/shared';
 import { photoList, usePhotos } from '@/lib/photos';
 import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshResult } from '@/lib/refresh';
 import { rememberBoard } from '@/lib/boards';
@@ -69,8 +70,9 @@ export default function ItemScreen() {
     setChecking(true); setNote2('');
     let r = await refreshOnServer(it.id);
     if ('problem' in r || r.status === 'blocked' || r.status === 'no_product' || r.status === 'other_currency') {
-      const local = await applyPhoneRead(it, await readOnPhone(it.url, pricesByLocation(it.url) ? 30000 : 20000, pricesByLocation(it.url)), mine);
-      if (local) r = local;
+      const read = await readOnPhone(it.url, pricesByLocation(it.url) ? 30000 : 20000, pricesByLocation(it.url));
+      const local = await applyPhoneRead(it, read, mine);
+      if (local) { r = local; sharePrice(it.url, { ...read, currency: read.currency || it.currency || '' }); }
     }
     setChecking(false);
     if ('problem' in r) { setNote2(r.problem); return null; }
@@ -209,6 +211,11 @@ export default function ItemScreen() {
                   </Pressable>
                 </View>
               ) : null}
+              {it.url && (it.check_status === 'blocked' || it.check_status === 'other_currency') ? (
+                <Text style={[s.checked, { color: t.muted, marginBottom: 8 }]}>
+                  {storeName(it)} blocks automatic checks, so Stashd checks it on your phone when you open the app.
+                </Text>
+              ) : null}
               {note2 ? <Text style={[s.note2, { color: t.text }]} accessibilityLiveRegion="polite">{note2}</Text> : null}
 
               <View style={[s.switchRow, { borderColor: t.line }]}>
@@ -276,6 +283,12 @@ export default function ItemScreen() {
       )}
     </SafeAreaView>
   );
+}
+
+/** "Zara", or the shop's web address when there's no store name. */
+function storeName(it: Item) {
+  if (it.brand) return it.brand;
+  try { return new URL(String(it.url)).hostname.replace(/^www\./, ''); } catch { return 'This store'; }
 }
 
 const s = StyleSheet.create({

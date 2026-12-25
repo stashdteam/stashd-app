@@ -21,6 +21,7 @@ import { findStashed, type Stashed } from '@/lib/duplicates';
 import { photoList, usePhotos } from '@/lib/photos';
 import { isShein, sheinNote } from '@/lib/reader';
 import { onMyShein, storeFor, useConnectedStores } from '@/lib/stores';
+import { sharePrice } from '@/lib/shared';
 import { isTemu, temuPhotos } from '@/lib/reader';
 import { currencyFromHost, findUrl, pricesByLocation, readLink, titleFromText, type ReadResult } from '@/lib/reader';
 import { supabase } from '@/lib/supabase';
@@ -87,6 +88,8 @@ function AddForm({ uid }: { uid: string }) {
   const [photo, setPhoto] = useState('');
   const [nameErr, setNameErr] = useState('');
   const [hint, setHint] = useState('');
+  // What the phone read (when its price is the one shown), to share with others who saved the same product.
+  const phoneRead = useRef<ReadResult | null>(null);
   const { saved: connected } = useConnectedStores();
   const store = url && !manual ? storeFor(url, connected) : null;
   const storeOn = !!store && !!connected[store.key] && connected[store.key].ok !== false;
@@ -189,6 +192,7 @@ function AddForm({ uid }: { uid: string }) {
     }
     setBusy('');
     const cur = r.currency || currencyFromHost(u) || mine;
+    phoneRead.current = has(loc) && loc!.price === r.price ? { ...loc!, currency: r.currency || loc!.currency } : null;
     setP(r);
     already.then(setDup);
     setTitle(r.title || titleFromText(shared || text, u));
@@ -230,6 +234,8 @@ function AddForm({ uid }: { uid: string }) {
         sold_out: !!p?.sold_out, sizes: p?.sizes || [],
       }).select('id').single();
       if (r.error) throw r.error;
+      const pr = phoneRead.current;
+      if (!manual && pr && n === pr.price && currency === pr.currency) sharePrice(url, pr);
       rememberBoard(boardId);
       reset();
       router.navigate('/');

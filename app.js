@@ -1099,7 +1099,7 @@
       '<p class="err" id="addErr"></p><div class="row">' + (canPaste ? '<button class="btn" type="button" id="pasteBtn">Paste</button>' : '') + '<button class="btn primary" type="submit">Next</button></div></form>' +
       '<div class="orline"><span>No link?</span></div>' +
       '<button class="manualcard" type="button" id="manualBtn"><span class="sico">' + CAMERA_SVG + '</span><span><b>Add it yourself</b><small>Snap or pick a photo, then add the name and price. Great for things you saw in a shop.</small></span></button>' +
-      '<div class="stack"><button class="link" type="button" id="setupBtn">Set up Share to Stashd</button></div>');
+      '<div class="stack"><button class="link" type="button" id="setupBtn">Ways to save to Stashd</button></div>');
     s.querySelector('#manualBtn').onclick = function () { openSave('', null, null, true); };
     var input = s.querySelector('input[name=url]');
     setTimeout(function () { input.focus(); }, 60);
@@ -1196,6 +1196,10 @@
       if (!it.sizes || !it.sizes.length) it.sizes = [];
       db.items.push(it);
       if (!(await api.saveItem(it))) { db.items.pop(); btn.disabled = false; btn.textContent = 'Stash it'; return; }
+      // Read in the shopper's own browser (Safari Shortcut / browser extension): share the price with others who saved it.
+      if (CLOUD && src && src.price != null && src.currency && it.url && Number(it.price) === Number(src.price) && it.currency === src.currency) {
+        sb.rpc('share_price', { p_url: it.url, p_price: src.price, p_was: src.was_price || null, p_currency: src.currency, p_sold_out: src.sold_out === true, p_self: false }).then(function () {}, function () {});
+      }
       if (it.board_id && cache[it.board_id]) cache[it.board_id].unshift(it);
       if (location.search) history.replaceState(null, '', location.pathname);
       closeSheet(); ui.tab = 'tobuy'; if (it.board_id && roleOf(it.board_id) === 'editor') ui.board = it.board_id; renderHome();
@@ -1408,7 +1412,7 @@
       (CLOUD ? '<div class="row" style="margin-bottom:1rem"><button class="btn" type="button" id="mProfile">My profile</button><button class="btn" type="button" id="mPeople">Find people</button></div>' : '') +
       '<label class="field"><span>Your currency</span><select id="curSel">' + CURRENCIES.map(function (c) { return '<option' + (c === user.currency ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
       '<div class="stack">' +
-        '<button class="btn block" type="button" id="mSetup">Set up Share to Stashd</button>' +
+        '<button class="btn block" type="button" id="mSetup">Ways to save to Stashd</button>' +
         '<p class="fine" style="margin:-.2rem 0 .4rem">Shein or Temu prices wrong? These stores only show your prices once you pick your country or sign in. On iPhone, save with the Safari Shortcut (it uses your own Safari), or connect the store in the Stashd app: Settings, Connected stores.</p>' +
         (CLOUD ? '<button class="btn block" type="button" id="mBlocked">Blocked accounts</button>' : '') +
         '<a class="btn block" href="support.html">Help and contact</a>' +
@@ -1442,10 +1446,30 @@
     await signOut(); toast('Account deleted');
   }
 
+  // Chrome Web Store address of the Save to Stashd extension, once it's published.
+  var EXT_URL = '';
   function openSetup() {
     var script = '';
     var isAndroid = /Android/i.test(navigator.userAgent);
+    var isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    // Computers: the browser extension (Chrome, Edge, Brave), or the Save to Stashd bookmark (any browser).
+    var desktop =
+      '<h3>On your computer</h3>' +
+      '<p class="muted small">Save from any shop\'s page in one click. It reads the page in your own browser, so stores like Zara and H&M work too.</p>' +
+      '<p class="stepnum">Chrome, Edge or Brave · Save to Stashd extension</p>' +
+      (EXT_URL ? '<div class="stack" style="margin-top:0"><a class="btn primary block" href="' + EXT_URL + '" target="_blank" rel="noopener">Add Save to Stashd</a></div>' +
+        '<p class="muted small">Then click the Stashd button in your browser\'s toolbar on any product page (or right-click → Save to Stashd).</p>'
+        : '<p class="muted small">Coming soon to the Chrome Web Store. Until then, use the bookmark below.</p>' +
+          '<p class="muted small">Testing it early? <a href="extension/stashd-extension.zip" download>Download the extension</a>, unzip it, open <b>chrome://extensions</b>, turn on <b>Developer mode</b> and click <b>Load unpacked</b>.</p>') +
+      '<p class="stepnum">Any browser (Safari, Firefox too) · Save to Stashd bookmark</p>' +
+      '<p class="muted small">Drag this button to your bookmarks bar. On a product page, click it.</p>' +
+      '<div class="stack" style="margin-top:0"><a class="btn block" id="bmLink" href="#" draggable="true" title="Drag me to your bookmarks bar">Save to Stashd</a></div>' +
+      '<p class="muted small">Show the bookmarks bar: Chrome and Edge Ctrl/Cmd+Shift+B · Safari: View → Show Favorites Bar.</p>';
+    var app =
+      '<h3>On your phone: the Stashd app</h3>' +
+      '<p class="muted">No setup: in Safari, Instagram, TikTok or any store app, tap <b>Share</b> and pick <b>Stashd</b>.</p>';
     var safari =
+      '<details class="adv"><summary>Using the website on iPhone instead? Set up the Safari Shortcut</summary>' +
       '<h3>iPhone: Share from Safari (works with Zara too)</h3>' +
       '<p class="muted small">One-time setup, about 3 minutes. Stashd reads the product from the page you\'re looking at.</p>' +
       '<p class="stepnum">Step 1 · Allow scripts</p>' +
@@ -1463,7 +1487,7 @@
         '<li>Tap <b>ⓘ</b> (or the name → <b>Details</b>) and turn on <b>Show in Share Sheet</b>. Tap <b>Done</b>.</li>' +
       '</ol>' +
       '<p class="stepnum">Step 4 · Use it</p>' +
-      '<ol class="steps"><li>Open a product page in <b>Safari</b>.</li><li>Tap <b>Share</b> (square with an arrow), scroll down and tap <b>Stashd</b>.</li><li>The first time, tap <b>Always Allow</b>.</li></ol>';
+      '<ol class="steps"><li>Open a product page in <b>Safari</b>.</li><li>Tap <b>Share</b> (square with an arrow), scroll down and tap <b>Stashd</b>.</li><li>The first time, tap <b>Always Allow</b>.</li></ol></details>';
     var apps =
       '<h3>From Instagram, TikTok and other apps</h3>' +
       '<p class="muted">Tap <b>Share</b> → <b>Copy link</b>. Then open Stashd, tap <b>+</b> and <b>Paste</b>.</p>' +
@@ -1477,7 +1501,7 @@
         '<li>Now tap <b>Share</b> in any app and pick <b>Stashd</b>.</li>' +
       '</ol>';
     var s = sheet('<h2>Share to Stashd</h2><p class="muted">Save things from any app without copy-pasting into WhatsApp.</p>' +
-      (isAndroid ? android + safari + apps : safari + apps + android) +
+      (isPhone ? app + (isAndroid ? android + apps + safari : apps + safari) + desktop : desktop + app + apps + safari + android) +
       '<h3>Anywhere</h3><p class="muted">Copy the product link, open Stashd and tap <b>+</b> then <b>Paste</b>.</p>' +
       '<textarea class="copy" id="scriptBox" readonly rows="4" aria-label="Shortcut script" style="margin-top:.6rem;font-family:ui-monospace,monospace;font-size:.75rem"></textarea>');
     function copy(text, label) {
@@ -1485,6 +1509,11 @@
         .catch(function () { window.prompt('Copy this', text); });
     }
     s.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { copy(b.dataset.copy, 'Link'); }; });
+    var bm = s.querySelector('#bmLink');
+    fetch('extension/bookmarklet.txt?v=' + Date.now()).then(function (r) { return r.text(); }).then(function (txt) {
+      bm.href = txt.replace(encodeURIComponent("var STASHD='https://stashdteam.github.io/stashd-app/'"), encodeURIComponent("var STASHD='" + base() + "'"));
+    }).catch(function () {});
+    bm.onclick = function (e) { e.preventDefault(); toast('Drag this button to your bookmarks bar, then click it on a product page.'); };
     var cs = s.querySelector('#copyScript'), box = s.querySelector('#scriptBox');
     fetch('shortcut.js?v=' + Date.now()).then(function (r) { return r.text(); }).then(function (txt) {
       script = txt.replace(/var STASHD = '[^']*';/, "var STASHD = '" + base() + "';"); box.value = script; cs.disabled = false;
@@ -1963,7 +1992,7 @@
   function emptyHtml() {
     if (ui.tab === 'bought') return '<div class="empty"><h2>Nothing bought yet</h2><p>Open an item and tap Mark as bought. Treat yourself.</p></div>';
     return '<div class="empty"><h2>Your stash is empty</h2><p>Paste a product link, or share one straight to Stashd from any app.</p>' +
-      '<button class="btn primary" id="emptyAdd" type="button">Add a link</button><br><button class="link" id="emptySetup" type="button">Set up Share to Stashd</button></div>';
+      '<button class="btn primary" id="emptyAdd" type="button">Add a link</button><br><button class="link" id="emptySetup" type="button">Ways to save to Stashd</button></div>';
   }
 
   function cardHtml(it) {
