@@ -1908,7 +1908,8 @@
     if (hs.missing) notes.push(hs.missing + ' without a ' + user.currency + ' price');
     if (ownB && ownB.in_budget === false && ui.board !== 'all') notes.push('Not in your totals');
     var sumLabel = ui.tab === 'bought' ? 'Spent' : 'To buy', sumVal = moneyR(hs.sum, user.currency), sumNote = notes.join(' · ');
-    var showSum = !(ownB && ownB.budget != null && ownB.budget !== '');   // the budget card already shows it
+    // Same rules as the app (mobile/src/lib/totals.ts); scripts/parity-check.mjs compares them.
+    var showSum = !(ownB && ownB.in_budget !== false && ownB.budget != null && ownB.budget !== '');   // the budget card already shows it
 
     app.innerHTML =
       '<div class="home has-tabs">' +

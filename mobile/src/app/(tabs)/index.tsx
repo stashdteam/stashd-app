@@ -17,6 +17,7 @@ import { useUnread } from '@/lib/notifications';
 import { boardLink, rememberItem, shareLink } from '@/lib/social';
 import { rememberSort, savedSort, sortAndFilter, storesIn, type Sort } from '@/lib/sort';
 import { supabase } from '@/lib/supabase';
+import { budgetNumbers, stashSummary } from '@/lib/totals';
 import { friendly } from '@/lib/validate';
 
 type Tab = 'tobuy' | 'bought';
@@ -76,13 +77,12 @@ function MyStash() {
   const shown = useMemo(() => sortAndFilter(tabItems, store, sort, homeAmt), [tabItems, store, sort, homeAmt]);
   const storeName = stores.find((x) => x.id === store)?.name;
 
-  // Totals count an item only if it and its board are "in my budget".
-  const boardIn = (id: string | null) => !id || boards.find((b) => b.id === id)?.in_budget !== false;
-  const counted = (list: typeof items) => list.filter((i) => i.in_budget !== false && boardIn(i.board_id));
-  const sum = (list: typeof items) => counted(list).reduce((a, i) => a + (homeAmt(i) ?? 0), 0);
-  const planned = sum(toBuy);
-  const spent = sum(bought);
-  const showBudget = current && current.in_budget && current.budget != null && Number(current.budget) > 0;
+  // Summary row + budget card: same rules as the website (src/lib/totals.ts).
+  const summary = stashSummary({ tab, tabItems, board, ownBoards: boards, sharedBoard: !!sharedB, cur, homeAmt });
+  const { spent, planned } = budgetNumbers(inBoard, Number(current?.budget ?? 0), homeAmt);
+  const hasAmount = current?.budget != null && String(current.budget) !== '';
+  const showBudget = summary.budgetCard && hasAmount;
+  const addBudget = summary.budgetCard && !hasAmount;
 
   function leave() {
     if (!sharedB || !session) return;
@@ -142,16 +142,27 @@ function MyStash() {
           </Pressable>
         </View>
       ) : null}
-      {showBudget ? <BudgetCard budget={Number(current!.budget)} spent={spent} planned={planned} cur={cur} /> : null}
+      {showBudget ? (
+        <Pressable accessibilityRole="button" accessibilityHint="Edit budget" onPress={() => router.push({ pathname: '/board-edit', params: { id: current!.id } })}>
+          <BudgetCard budget={Number(current!.budget)} spent={spent} planned={planned} cur={cur} />
+        </Pressable>
+      ) : addBudget ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/board-edit', params: { id: current!.id } })} style={[s.addBudget, { borderColor: t.line }]}>
+          <Text style={[s.editText, { color: t.accent }]}>+ Add a budget</Text>
+        </Pressable>
+      ) : null}
       <Tabs2<Tab>
         value={tab}
         onChange={setTab}
         options={[['tobuy', `To buy · ${toBuy.length}`], ['bought', `Bought · ${bought.length}`]]}
       />
-      {!sharedB && !showBudget && (!current || current.in_budget) ? (
+      {summary.show ? (
         <View style={[s.total, { borderBottomColor: t.line }]}>
-          <Text style={[s.totalLabel, { color: t.muted }]}>{tab === 'tobuy' ? 'Left to spend' : 'Spent'}</Text>
-          <Text style={[s.totalValue, { color: t.text }]}>{money(tab === 'tobuy' ? planned : spent, cur, true)}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.totalLabel, { color: t.muted }]}>{summary.label}</Text>
+            {summary.notes.length ? <Text style={[s.totalNote, { color: t.muted }]}>{summary.notes.join(' · ')}</Text> : null}
+          </View>
+          <Text style={[s.totalValue, { color: t.text }]}>{money(summary.sum, cur, true)}</Text>
         </View>
       ) : null}
       {inBoard.length > 1 ? (
@@ -241,6 +252,8 @@ const s = StyleSheet.create({
   total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 12, marginTop: -8, marginBottom: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   totalLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
   totalValue: { fontSize: 17, fontWeight: '700' },
+  totalNote: { fontSize: 13, marginTop: 4 },
+  addBudget: { minHeight: 44, justifyContent: 'center', paddingVertical: 12, marginBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   err: { color: '#B3261E', fontSize: 14, paddingVertical: 10 },
   filterNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
   filterText: { fontSize: 13, flex: 1 },
