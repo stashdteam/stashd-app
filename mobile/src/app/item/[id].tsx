@@ -21,6 +21,7 @@ import { ago, applyPhoneRead, changeText, refreshOnServer, STATUS, type RefreshR
 import { rememberBoard } from '@/lib/boards';
 import { money, percentOff, useHomeAmount, type Board, type Item } from '@/lib/data';
 import { shareItemLink } from '@/lib/social';
+import { openIssueDraft } from '@/lib/issues';
 import { supabase } from '@/lib/supabase';
 import { friendly } from '@/lib/validate';
 
@@ -274,6 +275,14 @@ export default function ItemScreen() {
                   ))}
                 </View>
               ) : null}
+              {it.url ? (
+                <Pressable accessibilityRole="button" style={s.delete} onPress={() => {
+                  openIssueDraft({ url: it.url!, itemId: it.id, read: { title: it.title, brand: it.brand, price: it.price, currency: it.currency, was_price: it.was_price, sold_out: it.sold_out, images: it.images, image_url: it.image_url } });
+                  router.push('/report-issue');
+                }}>
+                  <Text style={[s.reportText, { color: t.muted }]}>Wrong price or photos? Tell us</Text>
+                </Pressable>
+              ) : null}
               <Pressable accessibilityRole="button" onPress={remove} disabled={busy} style={s.delete}>
                 <Text style={s.deleteText}>Delete item</Text>
               </Pressable>
@@ -293,6 +302,7 @@ function storeName(it: Item) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  reportText: { fontSize: 13, textDecorationLine: 'underline' },
   cover: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   top: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth },
   shareBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: 16, justifyContent: 'center' },

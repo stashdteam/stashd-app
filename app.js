@@ -723,7 +723,7 @@
     ui = { board: 'all', tab: 'tobuy' };
     route();
     if (db.items.some(function (i) { return i.currency && i.currency !== user.currency; }))
-      getRates(user.currency).then(function () { if (!document.querySelector('.overlay') && document.querySelector('.home .chips')) renderHome(); });
+      getRates(user.currency).then(function () { if (!document.querySelector('.overlay') && document.querySelector('.home .chips[aria-label="Boards"]')) renderHome(); });
     var p = takePending(), pre = takePendingData();
     if (p) openSave(p, pre); else if (msg) toast(msg);
   }
@@ -1180,11 +1180,13 @@
       '<h3>Board</h3>' + boardChips(it) + sizeHtml(it) +
       '<label class="field" style="margin-top:1rem"><span>Note (optional)</span><textarea data-f="note" maxlength="300" placeholder="Wait for payday? Ask for it as a gift?"></textarea></label>' +
       detailsHtml(it, needsHelp && !info.title) +
-      '<div class="stack"><button class="btn primary block" type="button" id="stashBtn">Stash it</button></div>';
+      '<div class="stack"><button class="btn primary block" type="button" id="stashBtn">Stash it</button>' +
+      (CLOUD && url ? '<button class="link muted small" type="button" id="issueBtn">Wrong price or photos? Tell us</button>' : '') + '</div>';
     var priceSync = null;
     var refresh = function (f) { if (!f || f !== 'note') prev.innerHTML = previewHtml(it); if (priceSync) priceSync(f); };
     bindBoardChips(body, it, refresh); bindSize(body, it, refresh); bindFields(body, it, refresh);
     var od = body.querySelector('#openDup'); if (od) od.onclick = function () { closeSheet(); openItem(dupe.id); };
+    var ib = body.querySelector('#issueBtn'); if (ib) ib.onclick = function () { openIssue(url, null, { title: it.title, brand: it.brand, price: it.price, currency: it.currency, was_price: it.was_price, sold_out: it.sold_out, images: it.images, image_url: it.image_url }); };
     priceSync = bindPrice(body, it, refresh);
     body.querySelector('#stashBtn').onclick = async function () {
       var btn = this;
@@ -1276,6 +1278,7 @@
       switchHtml('soldSw', 'Sold out', '', it.sold_out) +
       (mine && !(CLOUD && sharedBoard(it.board_id)) ? switchHtml('budgetSw', 'Count in budget and totals', 'Turn off for gifts, wishes or anything you\'re not paying for.', it.in_budget !== false) : '') +
       detailsHtml(it, false) +
+      (CLOUD && it.url ? '<div class="stack"><button class="link muted small" type="button" id="issueItem">Wrong price or photos? Tell us</button></div>' : '') +
       (canDelete ? '<div class="stack"><button class="link danger" type="button" id="delBtn">Delete item</button></div>'
         : '<p class="muted small" style="margin-top:1rem;text-align:center">Only the person who added this item or the board owner can delete it.</p>'));
     var head = s.querySelector('#iHead'), hero = s.querySelector('#iHero'), bb = s.querySelector('#boughtBtn');
@@ -1367,6 +1370,7 @@
       it.bought = !it.bought; api.saveItem(it); closeSheet(); renderHome();
       setTimeout(function () { toast(it.bought ? 'Marked as bought at ' + money(it.price, it.currency) + '. Enjoy it!' : 'Moved back to To buy'); }, 900);
     };
+    var iss = s.querySelector('#issueItem'); if (iss) iss.onclick = function () { openIssue(it.url, it.id, { title: it.title, brand: it.brand, price: it.price, currency: it.currency, was_price: it.was_price, sold_out: it.sold_out, images: it.images, image_url: it.image_url }); };
     var del = s.querySelector('#delBtn');
     if (del) del.onclick = async function () {
       if (!(await askConfirm('Delete "' + (it.title || 'this item') + '"? This can\'t be undone.', 'Delete'))) return;
@@ -1402,7 +1406,7 @@
     db.items.push(it);
     if (cache[bid]) cache[bid].unshift(it);
     toast('Copied to ' + boardName(bid));
-    if (user && document.querySelector('.home .chips')) renderHome();
+    if (user && document.querySelector('.home .chips[aria-label="Boards"]')) renderHome();
   }
   function safeLink(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
 
@@ -1416,6 +1420,7 @@
         '<p class="fine" style="margin:-.2rem 0 .4rem">Shein or Temu prices wrong? These stores only show your prices once you pick your country or sign in. On iPhone, save with the Safari Shortcut (it uses your own Safari), or connect the store in the Stashd app: Settings, Connected stores.</p>' +
         (CLOUD ? '<button class="btn block" type="button" id="mBlocked">Blocked accounts</button>' : '') +
         '<a class="btn block" href="support.html">Help and contact</a>' +
+        (CLOUD ? '<button class="btn block" type="button" id="mIssues">Reports you sent</button>' : '') +
         '<div class="row"><a class="btn" href="terms.html">Terms of use</a><a class="btn" href="privacy.html">Privacy policy</a></div>' +
         '<button class="btn block" type="button" id="mOut">Sign out</button>' +
         '<button class="link danger" type="button" id="mDel">Delete my account and stash</button>' +
@@ -1423,6 +1428,7 @@
     s.querySelector('#curSel').onchange = function (e) { user.currency = e.target.value; api.saveProfile(); getRates(user.currency).then(function () { if (!document.querySelector('.overlay')) renderHome(); }); renderHome(); toast('New items will use ' + user.currency); };
     s.querySelector('#mSetup').onclick = openSetup;
     var mbl = s.querySelector('#mBlocked'); if (mbl) mbl.onclick = openBlocked;
+    var mis = s.querySelector('#mIssues'); if (mis) mis.onclick = function () { nav({ issues: 1 }); };
     var mp = s.querySelector('#mProfile'); if (mp) mp.onclick = function () { if (user.username) nav({ u: user.username }); else ensureUsername(); };
     var mpe = s.querySelector('#mPeople'); if (mpe) mpe.onclick = function () { nav({ explore: 1 }); };
     s.querySelector('#mOut').onclick = signOut;
@@ -1615,6 +1621,7 @@
     closeSheet();
     var p = new URLSearchParams(location.search);
     if (CLOUD && p.get('explore')) return renderExplore();
+    if (CLOUD && user && p.get('issues')) return renderIssues();
     if (CLOUD && p.get('u')) return renderProfile(p.get('u'));
     if (CLOUD && p.get('b')) return renderBoardPage(p.get('b'), p.get('k'));
     if (CLOUD && p.get('i')) return renderItemPage(p.get('i'), p.get('k'));
@@ -2285,6 +2292,86 @@
       d.querySelector('#rpDone').onclick = closeSheet;
       var ab = d.querySelector('#alsoBlock'); if (ab) ab.onclick = function () { confirmBlock(owner, onBlocked); };
     };
+  }
+  /* ---------- Something wrong? reports (supabase/018_issue_reports.sql) ----------
+     Same words and rules as the app (mobile/src/lib/issues.ts, report-issue.tsx, issues.tsx). */
+  var ISSUE_PROBLEMS = [['price', 'Wrong price'], ['old_price', 'Wrong old price / sale'], ['photos', 'Wrong or missing photos'], ['name', 'Wrong name'], ['stock', 'Wrong sold out / in stock'], ['other', 'Something else']];
+  var ISSUE_STATUS = { new: 'New', looking: 'Looking into it', need_info: 'Need more info', fixed: 'Fixed', wont_fix: 'Won\'t fix' };
+  function issueStore(url, brand) { if (brand) return brand; try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return null; } }
+  function readLine(r) {
+    if (!r) return '';
+    var n = (r.images || []).length || (r.image_url ? 1 : 0);
+    return (r.price != null ? money(r.price, r.currency) : 'No price') + (r.was_price != null ? '  (was ' + money(r.was_price, r.currency) + ')' : '') +
+      '  ·  ' + n + ' photo' + (n === 1 ? '' : 's') + (r.sold_out ? '  ·  Sold out' : '');
+  }
+  function openIssue(url, itemId, read) {
+    var picked = [];
+    var s = sheet('<h2>Something wrong?</h2><p class="muted" style="margin-bottom:.8rem">Tell us what Stashd got wrong on this page. We\'ll fix it for everyone who shops there.</p>' +
+      (read ? '<div class="sawbox"><small class="lbl">Stashd read</small><p>' + esc(read.title || url) + '</p><p>' + esc(readLine(read)) + '</p></div>' : '') +
+      '<h3>What looks wrong?</h3><div class="chips wrap" role="group" aria-label="What looks wrong">' + ISSUE_PROBLEMS.map(function (p) { return '<button class="chip" type="button" aria-pressed="false" data-prob="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="field" id="isExpWrap" hidden style="margin-top:1rem"><span>What does the store show? (optional)</span><input type="text" id="isExp" maxlength="120" placeholder="e.g. ' + esc((read && read.currency) || 'AED') + ' 80, was 139"></label>' +
+      '<label class="field" style="margin-top:1rem"><span>Anything else? (optional)</span><textarea id="isNote" maxlength="1000" rows="3" placeholder="e.g. it only saved 1 of 6 photos"></textarea></label>' +
+      '<p class="fine">Your note goes to the Stashd team only.</p>' +
+      '<small class="ferr" id="isErr"></small><button class="btn primary block" type="button" id="isSend">Send report</button>');
+    s.querySelectorAll('[data-prob]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.prob, i = picked.indexOf(k);
+        if (i >= 0) picked.splice(i, 1); else picked.push(k);
+        b.setAttribute('aria-pressed', String(i < 0)); s.querySelector('#isErr').textContent = '';
+        s.querySelector('#isExpWrap').hidden = !(picked.indexOf('price') >= 0 || picked.indexOf('old_price') >= 0);
+      };
+    });
+    s.querySelector('#isSend').onclick = async function () {
+      var err = s.querySelector('#isErr');
+      if (!picked.length) { err.textContent = 'Pick what looks wrong.'; return; }
+      this.disabled = true; this.textContent = 'Sending…';
+      var rd = read ? Object.assign({}, read, { images: (read.images || []).slice(0, 12) }) : null;
+      var r = await sb.from('issue_reports').insert({
+        url: String(url).slice(0, 1999), item_id: itemId || null, store: issueStore(url, read && read.brand), problems: picked,
+        expected: (s.querySelector('#isExp').value.trim().slice(0, 190)) || null, note: (s.querySelector('#isNote').value.trim().slice(0, 1990)) || null,
+        read: rd, page: null, device: 'web ' + (/iPhone|iPad|Android/i.test(navigator.userAgent) ? 'phone' : 'computer')
+      });
+      if (r.error) { this.disabled = false; this.textContent = 'Send report'; err.textContent = 'Couldn\'t send that. Check your connection and try again.'; return; }
+      var d = sheet('<h2>Thanks, that really helps.</h2><p class="muted" style="margin-bottom:1rem">The Stashd team will look at this store page and fix how Stashd reads it. You can still change the name and price yourself.</p><button class="btn primary block" type="button" id="isDone">Done</button>');
+      d.querySelector('#isDone').onclick = closeSheet;
+    };
+  }
+  // Tracker (?issues=1): the team sees every report; everyone else sees the ones they sent.
+  async function renderIssues(filter) {
+    filter = filter || 'open';
+    document.title = 'Reports · Stashd';
+    app.innerHTML = '<div class="home has-tabs">' + topbar('<h1 class="ptitle">Reports</h1>') + '<p class="loading muted">Loading…</p></div>' + tabbarHtml('profile');
+    bindTopbar(); bindTabbar();
+    var tm = await sb.rpc('is_team'), team = !!tm.data;
+    var q = sb.from('issue_reports').select('*').order('created_at', { ascending: false }).limit(200);
+    if (filter === 'open') q = q.in('status', ['new', 'looking', 'need_info']);
+    if (filter === 'fixed') q = q.in('status', ['fixed', 'wont_fix']);
+    var r = await q, rows = r.data || [];
+    var label = {}; ISSUE_PROBLEMS.forEach(function (p) { label[p[0]] = p[1]; });
+    function line(k, v) { return '<div class="iline"><small class="lbl">' + k + '</small><p>' + esc(v) + '</p></div>'; }
+    var page = app.querySelector('.home');
+    page.innerHTML = topbar('<h1 class="ptitle">' + (team ? 'Reports' : 'My reports') + '</h1>') +
+      '<nav class="chips" aria-label="Show">' + [['open', 'Open'], ['fixed', 'Done'], ['all', 'All']].map(function (f) { return '<button class="chip" type="button" data-filter="' + f[0] + '" aria-pressed="' + (filter === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</nav>' +
+      (r.error ? '<p class="err">Couldn\'t load reports. Has 018_issue_reports.sql been run?</p>' : '') +
+      (rows.length ? rows.map(function (i) {
+        var rd = i.read || {};
+        return '<details class="issue" data-id="' + i.id + '"><summary><span class="imeta"><span>#' + i.id + ' · ' + esc(i.store || 'Store') + ' · ' + new Date(i.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</span><b class="ist ' + esc(i.status) + '">' + esc(ISSUE_STATUS[i.status] || i.status) + '</b></span>' +
+          '<span class="ititle">' + esc(rd.title || i.url) + '</span><span class="iprob">' + esc((i.problems || []).map(function (p) { return label[p] || p; }).join(' · ')) + '</span></summary>' +
+          line('Stashd read', readLine(i.read) || '—') + (i.expected ? line('Store shows', i.expected) : '') + (i.note ? line('Note', i.note) : '') +
+          line('Details', (i.device || '') + (i.page ? ' · page report attached' : ' · no page report')) +
+          (team ? line('Claude', i.claude_notes || 'Not looked at yet.') : '') +
+          (safeLink(i.url) ? '<p><a href="' + esc(safeLink(i.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a></p>' : '') +
+          (team ? '<label class="field"><span>Status</span><select data-status>' + Object.keys(ISSUE_STATUS).map(function (k) { return '<option value="' + k + '"' + (k === i.status ? ' selected' : '') + '>' + ISSUE_STATUS[k] + '</option>'; }).join('') + '</select></label>' +
+            '<label class="field"><span>Your notes</span><textarea data-notes rows="3" placeholder="e.g. Claude, try the H&M fix">' + esc(i.team_notes || '') + '</textarea></label>' : '') +
+          '</details>';
+      }).join('') : '<p class="muted" style="margin-top:1rem">Nothing here. Nice.</p>');
+    bindTopbar();
+    page.querySelectorAll('[data-filter]').forEach(function (b) { b.onclick = function () { renderIssues(b.dataset.filter); }; });
+    page.querySelectorAll('details.issue').forEach(function (d) {
+      var id = +d.dataset.id, st = d.querySelector('[data-status]'), nt = d.querySelector('[data-notes]');
+      if (st) st.onchange = async function () { var u = await sb.from('issue_reports').update({ status: st.value }).eq('id', id); toast(u.error ? 'Couldn\'t save that' : 'Saved'); if (!u.error) d.querySelector('.ist').textContent = ISSUE_STATUS[st.value]; };
+      if (nt) nt.onchange = async function () { var u = await sb.from('issue_reports').update({ team_notes: nt.value }).eq('id', id); toast(u.error ? 'Couldn\'t save that' : 'Saved'); };
+    });
   }
   async function openBlocked() {
     var r = await sb.from('blocks').select('blocked_id,p:profiles!blocks_blocked_id_fkey(id,username,name)').eq('blocker_id', user.id).order('created_at', { ascending: false });

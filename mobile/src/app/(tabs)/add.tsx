@@ -1,12 +1,13 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BoardPicker } from '@/components/board-picker';
 import { Chips } from '@/components/chips';
 import { Icon } from '@/components/icon';
-import { usePageReader, usePageReaderCancel, usePageReport } from '@/components/page-reader';
+import { usePageReader, usePageReaderCancel } from '@/components/page-reader';
+import { openIssueDraft } from '@/lib/issues';
 import { Empty, Screen } from '@/components/screen';
 import { Button, Field } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
@@ -108,18 +109,12 @@ function AddForm({ uid }: { uid: string }) {
   const readRef = useRef<(u?: string, shared?: string) => void>(() => {});
   const readOnPhone = usePageReader();
   const cancelPhone = usePageReaderCancel();
-  const pageReport = usePageReport();
-  const [reporting, setReporting] = useState(false);
   const [dup, setDup] = useState<Stashed | null>(null);
-  /** Wrong price or photos: make a report of what Stashd sees on this page, to send to the Stashd team. */
-  async function sendReport() {
-    if (!url || reporting) return;
-    setReporting(true); setErr('');
-    const r = await pageReport(url);
-    setReporting(false);
-    if (!r) return setErr('Couldn\'t make a report for this page. Try again in a moment.');
-    const saw = p ? ['STASHDREAD', p.price ?? '-', p.currency || '-', 'was', p.was_price ?? '-', 'photos', (p.images || []).length, Platform.OS].join(' ') : '';
-    await Share.share({ message: saw + '\n' + r }).catch(() => {});
+  /** Wrong price or photos: tell the Stashd team (report form adds the page details itself). */
+  function sendReport() {
+    if (!url) return;
+    openIssueDraft({ url, read: p ? { title: p.title, brand: p.brand, price: p.price, currency: p.currency, was_price: p.was_price, sold_out: p.sold_out, images: p.images, image_url: p.image_url } : null });
+    router.push('/report-issue');
   }
   useFocusEffect(useCallback(() => {
     takePending().then((x) => {
@@ -200,7 +195,7 @@ function AddForm({ uid }: { uid: string }) {
     setCurrency(cur);
     const stOn = !!st && !!connected[st.key] && connected[st.key].ok !== false;
     const sawLogin = !!(loc as ReadResult | null)?.login;
-    if (r.login && stOn && !sawLogin) setHint('Temu didn\'t show Stashd a price this time. We kept the photo: add the name and price below, and send a page report (at the bottom) so we can fix it.');
+    if (r.login && stOn && !sawLogin) setHint('Temu didn\'t show Stashd a price this time. We kept the photo: add the name and price below, and tap "Wrong price or photos? Tell us" at the bottom so we can fix it.');
     else if (r.login) setHint('Temu only shows prices after you sign in. We kept the photo: add the name and price below, or');
     else if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
     else if (r.price == null) setHint('No price found on this page. Add it below.');
@@ -249,7 +244,7 @@ function AddForm({ uid }: { uid: string }) {
   return (
     <Screen title="Add" scroll={false}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
           {!p ? (
             <>
               <Text style={[s.p, { color: t.muted }]}>
@@ -359,10 +354,9 @@ function AddForm({ uid }: { uid: string }) {
               {err ? <Text style={s.err} accessibilityLiveRegion="polite">{err}</Text> : null}
               <Button title={busy === 'save' ? (photo ? 'Uploading photo…' : 'Stashing…') : 'Stash it'} busy={busy === 'save'} onPress={save} />
               <Button title="Cancel" quiet onPress={reset} />
-              {url && Platform.OS !== 'web' ? (
-                <Pressable accessibilityRole="button" onPress={sendReport} disabled={reporting} style={s.report} hitSlop={4}>
-                  {reporting ? <ActivityIndicator color={t.muted} /> : null}
-                  <Text style={[s.reportText, { color: t.muted }]}>{reporting ? 'Making a page report…' : 'Wrong price or photos? Send a page report'}</Text>
+              {url ? (
+                <Pressable accessibilityRole="button" onPress={sendReport} style={s.report} hitSlop={4}>
+                  <Text style={[s.reportText, { color: t.muted }]}>Wrong price or photos? Tell us</Text>
                 </Pressable>
               ) : null}
             </>
@@ -374,7 +368,8 @@ function AddForm({ uid }: { uid: string }) {
 }
 
 const s = StyleSheet.create({
-  body: { padding: 18, paddingBottom: 60 },
+  // Room for the floating tab bar, so the last link isn't hidden under it.
+  body: { padding: 18, paddingBottom: 120 },
   p: { fontSize: 15, lineHeight: 21, marginBottom: 18 },
   err: { color: '#B3261E', fontSize: 14, marginBottom: 10 },
   preview: { flexDirection: 'row', gap: 14, marginBottom: 20 },

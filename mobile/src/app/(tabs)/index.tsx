@@ -207,6 +207,7 @@ function MyStash() {
           ListHeaderComponent={header}
           ListHeaderComponentStyle={s.head}
           contentContainerStyle={s.list}
+          contentInsetAdjustmentBehavior="automatic"
           renderItem={({ item }) => (
             <ItemCard
               it={item}
@@ -239,7 +240,7 @@ const s = StyleSheet.create({
   bell: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
-  list: { paddingBottom: 48 },
+  list: { paddingBottom: 110 },
   head: { paddingHorizontal: 18 },
   chips: { paddingTop: 12, paddingBottom: 6 },
   row: { gap: 2 },

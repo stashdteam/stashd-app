@@ -163,6 +163,7 @@ export default function Settings() {
 
           <View style={[s.section, { borderTopColor: t.line }]}>
             <Link label="Help and contact" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'support.html', { dismissButtonStyle: 'close' })} />
+            <Link label="Reports you sent" onPress={() => router.push('/issues')} />
             <Link label="Terms of use" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'terms.html', { dismissButtonStyle: 'close' })} />
             <Link label="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(WEBSITE + 'privacy.html', { dismissButtonStyle: 'close' })} />
             <Pressable accessibilityRole="button" onPress={deleteAccount} style={s.link}>
