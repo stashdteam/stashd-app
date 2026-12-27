@@ -73,6 +73,12 @@ export function temuPhotos(url: string): string[] {
     return [u.searchParams.get('thumb_url'), u.searchParams.get('share_img')].filter((x): x is string => !!x && /^https:\/\//.test(x));
   } catch { return []; }
 }
+/** Stores whose share links open an "Open in our app" page with no price (price only inside their app). */
+export function appOnlyStore(url?: string | null): string | null {
+  let h = ''; try { h = new URL(String(url)).hostname.toLowerCase(); } catch { return null; }
+  return /(^|\.)breadfast\.com$/.test(h) ? 'Breadfast' : null;
+}
+export const appOnlyNote = (store: string) => `${store} only shows prices in its app, so add the price below.`;
 export const isTemu = (url: string) => { try { return /(^|\.)temu\.com$/i.test(new URL(url).hostname); } catch { return false; } };
 
 export function pricesByLocation(url: string) {

@@ -20,7 +20,7 @@ import { choosePhoto, uploadPhoto } from '@/lib/photo';
 import { convert } from '@/lib/rates';
 import { findStashed, type Stashed } from '@/lib/duplicates';
 import { photoList, usePhotos } from '@/lib/photos';
-import { isShein, sheinNote } from '@/lib/reader';
+import { appOnlyNote, appOnlyStore, isShein, sheinNote } from '@/lib/reader';
 import { onMyShein, storeFor, useConnectedStores } from '@/lib/stores';
 import { sharePrice } from '@/lib/shared';
 import { isTemu, temuPhotos } from '@/lib/reader';
@@ -198,6 +198,7 @@ function AddForm({ uid }: { uid: string }) {
     if (r.login && stOn && !sawLogin) setHint('Temu didn\'t show Stashd a price this time. We kept the photo: add the name and price below, and tap "Wrong price or photos? Tell us" at the bottom so we can fix it.');
     else if (r.login) setHint('Temu only shows prices after you sign in. We kept the photo: add the name and price below, or');
     else if (!r.ok) setHint('Couldn\'t read this page. Add the name, price and a photo yourself.');
+    else if (r.price == null && appOnlyStore(u)) setHint(appOnlyNote(appOnlyStore(u)!));
     else if (r.price == null) setHint('No price found on this page. Add it below.');
     else setHint('');
   }

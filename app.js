@@ -1122,6 +1122,7 @@
   // A product link without what changes between shares: https/www, tracking parameters, #part, trailing slash.
   // Shein links open Shein's international site, which always shows US dollars (whatever country the Shein app is set to).
   function isShein(u) { try { return /(^|\.)shein\.com$/i.test(new URL(String(u)).hostname); } catch (e) { return false; } }
+  function appOnlyStore(u) { try { return /(^|\.)breadfast\.com$/i.test(new URL(String(u)).hostname) ? 'Breadfast' : ''; } catch (e) { return ''; } }
   function sheinNote() { var m = myCurrency(); return 'Shein links show prices in US dollars here, so Stashd saves the USD price and converts it to your currency' + (m && m !== 'USD' ? ' (' + m + ')' : '') + '. For your own prices, connect Shein in the Stashd app (Settings, Connected stores).'; }
   function temuPhotos(url) {
     try {
@@ -1166,6 +1167,7 @@
     var hint = info.login ? 'Temu only shows prices after you sign in. We kept the photo: add the name and price below. Tip: in the Stashd app, connect Temu once (Settings, Connected stores) and it reads your prices.'
       : info.blocked ? 'This store blocks automatic reading. We filled in what we could from the link. Add the price (and a photo if you like) below.'
       : !info.ok ? "Couldn't read this page automatically. Add the details below."
+      : it.price == null && appOnlyStore(url) ? appOnlyStore(url) + ' only shows prices in its app, so add the price below.'
       : it.price == null ? 'Got the basics. Add the price below so it counts in your total.' : '';
 
     var prev = s.querySelector('#prev'), body = s.querySelector('#saveBody');
