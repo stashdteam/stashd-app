@@ -360,3 +360,10 @@ details.issue summary::-webkit-details-marker { display: none; }
 .ititle { display: block; margin-top: .25rem; font-size: .95rem; }
 .iprob { display: block; font-size: .85rem; }
 .iline { margin-top: .6rem; white-space: pre-wrap; }
+
+/* Admin console */
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line, #EEDFE2); border-bottom: 1px solid var(--line, #EEDFE2); margin: .4rem 0 .8rem; }
+.kpis span { display: flex; flex-direction: column; align-items: center; padding: .6rem .2rem; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #7a5a61); }
+.kpis b { font-family: ui-serif, 'New York', Georgia, serif; font-size: 1.4rem; color: var(--text, #3A1118); letter-spacing: 0; text-transform: none; }
+.kpis .warn b, .ihigh { color: #B3261E; }
+details.issue.high { border-left: 3px solid #B3261E; padding-left: .7rem; }

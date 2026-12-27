@@ -644,6 +644,7 @@
       return;
     }
     if (res[1].data) { user.username = res[1].data.username || ''; user.unChangedAt = res[1].data.username_changed_at || null; if (res[1].data.name) user.name = res[1].data.name; if (res[1].data.currency) user.currency = res[1].data.currency; }
+    sb.rpc('is_team').then(function (t) { user.team = !!(t && t.data); });
     if (res[1].data && !res[1].data.currency) sb.from('profiles').update({ currency: user.currency }).eq('id', au.id).then(function () {});
     var shared = (res[2].data || []).filter(function (m) { return m.b; }).map(function (m) { return Object.assign({}, m.b, { role: m.role }); });
     if (shared.length) {
@@ -1420,6 +1421,7 @@
         '<p class="fine" style="margin:-.2rem 0 .4rem">Shein or Temu prices wrong? These stores only show your prices once you pick your country or sign in. On iPhone, save with the Safari Shortcut (it uses your own Safari), or connect the store in the Stashd app: Settings, Connected stores.</p>' +
         (CLOUD ? '<button class="btn block" type="button" id="mBlocked">Blocked accounts</button>' : '') +
         '<a class="btn block" href="support.html">Help and contact</a>' +
+        (CLOUD && user.team ? '<button class="btn block primary" type="button" id="mAdmin">Admin: reports</button>' : '') +
         (CLOUD ? '<button class="btn block" type="button" id="mIssues">Reports you sent</button>' : '') +
         '<div class="row"><a class="btn" href="terms.html">Terms of use</a><a class="btn" href="privacy.html">Privacy policy</a></div>' +
         '<button class="btn block" type="button" id="mOut">Sign out</button>' +
@@ -1429,6 +1431,7 @@
     s.querySelector('#mSetup').onclick = openSetup;
     var mbl = s.querySelector('#mBlocked'); if (mbl) mbl.onclick = openBlocked;
     var mis = s.querySelector('#mIssues'); if (mis) mis.onclick = function () { nav({ issues: 1 }); };
+    var mad = s.querySelector('#mAdmin'); if (mad) mad.onclick = function () { nav({ admin: 'issues' }); };
     var mp = s.querySelector('#mProfile'); if (mp) mp.onclick = function () { if (user.username) nav({ u: user.username }); else ensureUsername(); };
     var mpe = s.querySelector('#mPeople'); if (mpe) mpe.onclick = function () { nav({ explore: 1 }); };
     s.querySelector('#mOut').onclick = signOut;
@@ -1621,7 +1624,8 @@
     closeSheet();
     var p = new URLSearchParams(location.search);
     if (CLOUD && p.get('explore')) return renderExplore();
-    if (CLOUD && user && p.get('issues')) return renderIssues();
+    if (CLOUD && user && p.get('admin')) return renderIssues(p.get('admin') === 'safety' ? 'safety' : 'issues', 'open', p.get('r'));
+    if (CLOUD && user && p.get('issues')) return renderIssues('issues');
     if (CLOUD && p.get('u')) return renderProfile(p.get('u'));
     if (CLOUD && p.get('b')) return renderBoardPage(p.get('b'), p.get('k'));
     if (CLOUD && p.get('i')) return renderItemPage(p.get('i'), p.get('k'));
@@ -2336,42 +2340,94 @@
       d.querySelector('#isDone').onclick = closeSheet;
     };
   }
-  // Tracker (?issues=1): the team sees every report; everyone else sees the ones they sent.
-  async function renderIssues(filter) {
-    filter = filter || 'open';
+  // Admin console (?admin=issues|safety[&r=<id>], team only) and "My reports" (?issues=1, everyone).
+  // Same rules as the app (mobile/src/app/issues.tsx). Best practice: triage by priority then age,
+  // safety reports flagged after 24 h, every change time-stamped, reporters told when it's fixed.
+  var SAFETY_STATUS = { open: 'New', reviewing: 'Reviewing', removed: 'Removed', dismissed: 'No action needed' };
+  var SAFETY_REASON = { spam: 'Spam', nudity: 'Nudity or sexual', hate: 'Hate', harassment: 'Harassment', scam: 'Scam', other: 'Other' };
+  function ageText(iso) {
+    var h = (Date.now() - new Date(iso).getTime()) / 36e5;
+    return h < 1 ? Math.max(1, Math.round(h * 60)) + ' min ago' : h < 48 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago';
+  }
+  async function renderIssues(tab, filter, openId) {
+    tab = tab || 'issues'; filter = filter || 'open';
     document.title = 'Reports · Stashd';
-    app.innerHTML = '<div class="home has-tabs">' + topbar('<h1 class="ptitle">Reports</h1>') + '<p class="loading muted">Loading…</p></div>' + tabbarHtml('profile');
+    var team = !!user.team;
+    if (!team) { var tm = await sb.rpc('is_team'); team = user.team = !!(tm && tm.data); }
+    if (!team) tab = 'issues';
+    app.innerHTML = '<div class="home has-tabs issuespage">' + topbar('<h1 class="ptitle">' + (team ? 'Admin' : 'My reports') + '</h1>') + '<p class="loading muted">Loading…</p></div>' + tabbarHtml('profile');
     bindTopbar(); bindTabbar();
-    var tm = await sb.rpc('is_team'), team = !!tm.data;
-    var q = sb.from('issue_reports').select('*').order('created_at', { ascending: false }).limit(200);
-    if (filter === 'open') q = q.in('status', ['new', 'looking', 'need_info']);
-    if (filter === 'fixed') q = q.in('status', ['fixed', 'wont_fix']);
-    var r = await q, rows = r.data || [];
+    var safety = tab === 'safety';
+    var q = sb.from(safety ? 'reports' : 'issue_reports').select('*').order('created_at', { ascending: false }).limit(300);
+    var openSt = safety ? ['open', 'reviewing'] : ['new', 'looking', 'need_info'], doneSt = safety ? ['removed', 'dismissed'] : ['fixed', 'wont_fix'];
+    if (filter === 'open') q = q.in('status', openSt);
+    if (filter === 'fixed') q = q.in('status', doneSt);
+    var res = await Promise.all([q, team ? sb.rpc('admin_counts') : Promise.resolve({ data: null })]);
+    var rows = res[0].data || [], c = res[1].data || null;
+    // Who sent it / who owns it, for the team.
+    var people = {};
+    if (team && rows.length) {
+      var ids = []; rows.forEach(function (i) { [i.user_id, i.reporter_id, i.target_user].forEach(function (x) { if (x && ids.indexOf(x) < 0) ids.push(x); }); });
+      if (ids.length) { var pr = await sb.from('profiles').select('id,username').in('id', ids); (pr.data || []).forEach(function (p) { people[p.id] = p.username; }); }
+    }
+    // Open first: high priority, then oldest waiting longest.
+    if (filter === 'open') rows.sort(function (a, b) { return ((b.priority === 'high') - (a.priority === 'high')) || String(a.created_at).localeCompare(String(b.created_at)); });
     var label = {}; ISSUE_PROBLEMS.forEach(function (p) { label[p[0]] = p[1]; });
     function line(k, v) { return '<div class="iline"><small class="lbl">' + k + '</small><p>' + esc(v) + '</p></div>'; }
-    var page = app.querySelector('.home');
-    page.innerHTML = topbar('<h1 class="ptitle">' + (team ? 'Reports' : 'My reports') + '</h1>') +
+    function who(id) { return id && people[id] ? '@' + people[id] : '—'; }
+    function issueHtml(i) {
+      var rd = i.read || {};
+      return '<details class="issue' + (i.priority === 'high' ? ' high' : '') + '" data-id="' + i.id + '"' + (String(i.id) === String(openId) ? ' open' : '') + '><summary><span class="imeta"><span>#' + i.id + ' · ' + esc(i.store || 'Store') + ' · ' + ageText(i.created_at) + (i.priority === 'high' ? ' · <b class="ihigh">High</b>' : '') + '</span><b class="ist ' + esc(i.status) + '">' + esc(ISSUE_STATUS[i.status] || i.status) + '</b></span>' +
+        '<span class="ititle">' + esc(rd.title || i.url) + '</span><span class="iprob">' + esc((i.problems || []).map(function (p) { return label[p] || p; }).join(' · ')) + '</span></summary>' +
+        line('Stashd read', readLine(i.read) || '—') + (i.expected ? line('Store shows', i.expected) : '') + (i.note ? line('Note', i.note) : '') +
+        (team ? line('From', who(i.user_id) + ' · ' + (i.device || '') + (i.page ? ' · page report attached' : ' · no page report')) : '') +
+        (i.duplicate_of ? line('Same product as', '#' + i.duplicate_of) : '') +
+        (team ? line('Claude', i.claude_notes || 'Not looked at yet.') : '') +
+        (i.resolved_at ? line('Closed', new Date(i.resolved_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '') +
+        (safeLink(i.url) ? '<p><a href="' + esc(safeLink(i.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a></p>' : '') +
+        (team ? '<label class="field"><span>Status</span><select data-status>' + Object.keys(ISSUE_STATUS).map(function (k) { return '<option value="' + k + '"' + (k === i.status ? ' selected' : '') + '>' + ISSUE_STATUS[k] + '</option>'; }).join('') + '</select></label>' +
+          '<label class="field"><span>Priority</span><select data-priority>' + ['low', 'normal', 'high'].map(function (k) { return '<option value="' + k + '"' + (k === i.priority ? ' selected' : '') + '>' + k.charAt(0).toUpperCase() + k.slice(1) + '</option>'; }).join('') + '</select></label>' +
+          '<label class="field"><span>Your notes (Claude reads these)</span><textarea data-notes rows="3" placeholder="e.g. Claude, try the H&M fix">' + esc(i.team_notes || '') + '</textarea></label>' +
+          '<label class="field"><span>Fixed in (build or date)</span><input type="text" data-fixed maxlength="60" value="' + esc(i.fixed_in || '') + '" placeholder="e.g. build 29"></label>' : '') +
+        '</details>';
+    }
+    function safetyHtml(i) {
+      var late = openSt.indexOf(i.status) >= 0 && Date.now() - new Date(i.created_at).getTime() > 864e5;
+      var link = i.kind === 'board' ? '?b=' + encodeURIComponent(i.target_id) : i.kind === 'item' ? '?i=' + encodeURIComponent(i.target_id) : (people[i.target_user] ? '?u=' + encodeURIComponent(people[i.target_user]) : '');
+      return '<details class="issue high" data-id="' + esc(i.id) + '"' + (String(i.id) === String(openId) ? ' open' : '') + '><summary><span class="imeta"><span>' + esc(i.kind.charAt(0).toUpperCase() + i.kind.slice(1)) + ' · ' + ageText(i.created_at) + (late ? ' · <b class="ihigh">Over 24 h</b>' : '') + '</span><b class="ist ' + esc(i.status) + '">' + esc(SAFETY_STATUS[i.status] || i.status) + '</b></span>' +
+        '<span class="ititle">' + esc(i.target_name || '(no name)') + '</span><span class="iprob">' + esc(SAFETY_REASON[i.reason] || i.reason) + '</span></summary>' +
+        (i.note ? line('Note', i.note) : '') + line('Owner', who(i.target_user)) + line('Reported by', who(i.reporter_id)) +
+        (i.resolved_at ? line('Closed', new Date(i.resolved_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '') +
+        (link ? '<p><a href="' + link + '" target="_blank" rel="noopener">See the ' + esc(i.kind) + '</a></p>' : '') +
+        '<label class="field"><span>Status</span><select data-status>' + Object.keys(SAFETY_STATUS).map(function (k) { return '<option value="' + k + '"' + (k === i.status ? ' selected' : '') + '>' + SAFETY_STATUS[k] + '</option>'; }).join('') + '</select></label>' +
+        '<label class="field"><span>What was done</span><input type="text" data-action maxlength="200" value="' + esc(i.action_taken || '') + '" placeholder="e.g. board removed, user warned"></label>' +
+        '<label class="field"><span>Your notes</span><textarea data-notes rows="3">' + esc(i.team_notes || '') + '</textarea></label>' +
+        '<p class="fine">To remove content, use the SQL at the top of supabase/016_report_block.sql.</p>' +
+        '</details>';
+    }
+    var page = app.querySelector('.issuespage');
+    page.innerHTML = topbar('<h1 class="ptitle">' + (team ? 'Admin' : 'My reports') + '</h1>') +
+      (team && c ? '<div class="kpis">' +
+        '<span><b>' + c.issues_new + '</b>New</span><span><b>' + c.issues_open + '</b>Open</span><span' + (c.issues_high ? ' class="warn"' : '') + '><b>' + c.issues_high + '</b>High</span>' +
+        '<span><b>' + c.safety_open + '</b>Safety</span><span' + (c.safety_overdue ? ' class="warn"' : '') + '><b>' + c.safety_overdue + '</b>Over 24 h</span></div>' : '') +
+      (team ? '<div class="seg" role="tablist"><button type="button" role="tab" data-tab="issues" aria-selected="' + !safety + '">Price & photos</button><button type="button" role="tab" data-tab="safety" aria-selected="' + safety + '">Safety</button></div>' : '') +
       '<nav class="chips" aria-label="Show">' + [['open', 'Open'], ['fixed', 'Done'], ['all', 'All']].map(function (f) { return '<button class="chip" type="button" data-filter="' + f[0] + '" aria-pressed="' + (filter === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</nav>' +
-      (r.error ? '<p class="err">Couldn\'t load reports. Has 018_issue_reports.sql been run?</p>' : '') +
-      (rows.length ? rows.map(function (i) {
-        var rd = i.read || {};
-        return '<details class="issue" data-id="' + i.id + '"><summary><span class="imeta"><span>#' + i.id + ' · ' + esc(i.store || 'Store') + ' · ' + new Date(i.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</span><b class="ist ' + esc(i.status) + '">' + esc(ISSUE_STATUS[i.status] || i.status) + '</b></span>' +
-          '<span class="ititle">' + esc(rd.title || i.url) + '</span><span class="iprob">' + esc((i.problems || []).map(function (p) { return label[p] || p; }).join(' · ')) + '</span></summary>' +
-          line('Stashd read', readLine(i.read) || '—') + (i.expected ? line('Store shows', i.expected) : '') + (i.note ? line('Note', i.note) : '') +
-          line('Details', (i.device || '') + (i.page ? ' · page report attached' : ' · no page report')) +
-          (team ? line('Claude', i.claude_notes || 'Not looked at yet.') : '') +
-          (safeLink(i.url) ? '<p><a href="' + esc(safeLink(i.url)) + '" target="_blank" rel="noopener noreferrer">Open store page</a></p>' : '') +
-          (team ? '<label class="field"><span>Status</span><select data-status>' + Object.keys(ISSUE_STATUS).map(function (k) { return '<option value="' + k + '"' + (k === i.status ? ' selected' : '') + '>' + ISSUE_STATUS[k] + '</option>'; }).join('') + '</select></label>' +
-            '<label class="field"><span>Your notes</span><textarea data-notes rows="3" placeholder="e.g. Claude, try the H&M fix">' + esc(i.team_notes || '') + '</textarea></label>' : '') +
-          '</details>';
-      }).join('') : '<p class="muted" style="margin-top:1rem">Nothing here. Nice.</p>');
+      (res[0].error ? '<p class="err">Couldn\'t load reports. Have 018 and 019 been run in Supabase?</p>' : '') +
+      (rows.length ? rows.map(safety ? safetyHtml : issueHtml).join('') : '<p class="muted" style="margin-top:1rem">Nothing here. Nice.</p>');
     bindTopbar();
-    page.querySelectorAll('[data-filter]').forEach(function (b) { b.onclick = function () { renderIssues(b.dataset.filter); }; });
+    page.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { renderIssues(b.dataset.tab, filter); }; });
+    page.querySelectorAll('[data-filter]').forEach(function (b) { b.onclick = function () { renderIssues(tab, b.dataset.filter); }; });
+    var table = safety ? 'reports' : 'issue_reports';
     page.querySelectorAll('details.issue').forEach(function (d) {
-      var id = +d.dataset.id, st = d.querySelector('[data-status]'), nt = d.querySelector('[data-notes]');
-      if (st) st.onchange = async function () { var u = await sb.from('issue_reports').update({ status: st.value }).eq('id', id); toast(u.error ? 'Couldn\'t save that' : 'Saved'); if (!u.error) d.querySelector('.ist').textContent = ISSUE_STATUS[st.value]; };
-      if (nt) nt.onchange = async function () { var u = await sb.from('issue_reports').update({ team_notes: nt.value }).eq('id', id); toast(u.error ? 'Couldn\'t save that' : 'Saved'); };
+      var id = d.dataset.id;
+      async function put(patch) { var u = await sb.from(table).update(patch).eq('id', safety ? id : +id); toast(u.error ? 'Couldn\'t save that' : 'Saved'); return !u.error; }
+      var st = d.querySelector('[data-status]');
+      if (st) st.onchange = async function () { if (await put({ status: st.value })) d.querySelector('.ist').textContent = (safety ? SAFETY_STATUS : ISSUE_STATUS)[st.value]; };
+      [['[data-notes]', 'team_notes'], ['[data-action]', 'action_taken'], ['[data-fixed]', 'fixed_in'], ['[data-priority]', 'priority']].forEach(function (f) {
+        var el = d.querySelector(f[0]); if (el) el.onchange = function () { var o = {}; o[f[1]] = el.value || null; put(o); };
+      });
     });
+    var op = openId && page.querySelector('details[open]'); if (op) op.scrollIntoView({ block: 'start' });
   }
   async function openBlocked() {
     var r = await sb.from('blocks').select('blocked_id,p:profiles!blocks_blocked_id_fkey(id,username,name)').eq('blocker_id', user.id).order('created_at', { ascending: false });

@@ -16,6 +16,7 @@ type Issue = {
   id: number; created_at: string; url: string; store: string | null; problems: string[]; expected: string | null; note: string | null;
   read: { title?: string; price?: number; currency?: string; was_price?: number; images?: string[]; sold_out?: boolean } | null;
   page: unknown; device: string | null; status: string; claude_notes: string | null; team_notes: string | null; fixed_in: string | null; item_id: string | null;
+  priority?: string; duplicate_of?: number | null; resolved_at?: string | null;
 };
 type Filter = 'open' | 'fixed' | 'all';
 const LABEL = Object.fromEntries(PROBLEMS) as Record<string, string>;
@@ -36,7 +37,10 @@ export default function Issues() {
     if (filter === 'open') q = q.in('status', ['new', 'looking', 'need_info']);
     if (filter === 'fixed') q = q.in('status', ['fixed', 'wont_fix']);
     const r = await q;
-    if (r.error) setErr(friendly(r.error)); else setRows(r.data as Issue[]);
+    // Open first: high priority, then oldest waiting longest (same as the website admin page).
+    const list = (r.data || []) as Issue[];
+    if (filter === 'open') list.sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high') || a.created_at.localeCompare(b.created_at));
+    if (r.error) setErr(friendly(r.error)); else setRows(list);
   }, [filter]);
   useEffect(() => { load(); }, [load]);
 
@@ -74,7 +78,7 @@ export default function Issues() {
               <View style={[s.card, { borderColor: t.line }]}>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : i.id)} style={{ paddingVertical: 12 }}>
                   <View style={s.rowTop}>
-                    <Text style={[s.store, { color: t.muted }]}>#{i.id} · {i.store || 'Store'} · {new Date(i.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</Text>
+                    <Text style={[s.store, { color: t.muted }]}>#{i.id} · {i.store || 'Store'} · {ageText(i.created_at)}{i.priority === 'high' ? <Text style={{ color: '#B3261E', fontWeight: '600' }}> · High</Text> : null}</Text>
                     <Text style={[s.status, { color: i.status === 'new' ? t.accent : t.muted }]}>{STATUS[i.status]}</Text>
                   </View>
                   <Text style={[s.title, { color: t.text }]} numberOfLines={on ? 3 : 1}>{i.read?.title || i.url}</Text>
@@ -86,6 +90,8 @@ export default function Issues() {
                     {i.expected ? <Line t={t} k="Store shows" v={i.expected} /> : null}
                     {i.note ? <Line t={t} k="Note" v={i.note} /> : null}
                     <Line t={t} k="Details" v={`${i.device || ''}${i.page ? ' · page report attached' : ' · no page report'}`} />
+                    {i.duplicate_of ? <Line t={t} k="Same product as" v={'#' + i.duplicate_of} /> : null}
+                    {i.fixed_in ? <Line t={t} k="Fixed in" v={i.fixed_in} /> : null}
                     {team ? <Line t={t} k="Claude" v={i.claude_notes || 'Not looked at yet.'} /> : null}
                     <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(i.url, { dismissButtonStyle: 'close' })} style={s.link}>
                       <Text style={[s.linkText, { color: t.accent }]}>Open store page</Text>
@@ -111,6 +117,12 @@ export default function Issues() {
       )}
     </SafeAreaView>
   );
+}
+
+/** "2 h ago", same as the website's ageText(). */
+function ageText(iso: string) {
+  const h = (Date.now() - new Date(iso).getTime()) / 36e5;
+  return h < 1 ? Math.max(1, Math.round(h * 60)) + ' min ago' : h < 48 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago';
 }
 
 function Line({ t, k, v }: { t: ReturnType<typeof useTheme>; k: string; v: string }) {
