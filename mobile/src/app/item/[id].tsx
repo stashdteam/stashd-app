@@ -169,9 +169,10 @@ export default function ItemScreen() {
                   pagingEnabled
                   showsHorizontalScrollIndicator={false}
                   onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
-                  {photos.map((u) => (
+                  {/* Only the photo on screen and its neighbours are loaded (store photos can be very large). */}
+                  {photos.map((u, n) => Math.abs(n - page) <= 1 ? (
                     <Image key={u} source={{ uri: u }} onError={() => failed(u)} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} />
-                  ))}
+                  ) : <View key={u} style={{ width, aspectRatio: 3 / 4 }} />)}
                 </ScrollView>
                 {photos.length > 1 ? (
                   <View style={s.dots}>

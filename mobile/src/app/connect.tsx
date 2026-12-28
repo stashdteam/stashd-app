@@ -133,6 +133,9 @@ export default function Connect() {
           domStorageEnabled
           javaScriptEnabled
           originWhitelist={['https://*']}
+          // The store page's browser process was closed (low memory): reload it instead of a blank or closed app.
+          onContentProcessDidTerminate={() => web.current?.reload()}
+          onRenderProcessGone={() => web.current?.reload()}
         />
         {loading || checking ? <ActivityIndicator style={s.spin} color={t.accent} /> : null}
       </View>

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { BudgetCard } from '@/components/budget';
 import { Chips } from '@/components/chips';
@@ -12,7 +12,7 @@ import { Button, Tabs2 } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth, useCurrency } from '@/lib/auth';
-import { money, useHomeAmount, useStash } from '@/lib/data';
+import { money, useHomeAmount, useStash, type Item } from '@/lib/data';
 import { useUnread } from '@/lib/notifications';
 import { boardLink, rememberItem, shareLink } from '@/lib/social';
 import { rememberSort, savedSort, sortAndFilter, storesIn, type Sort } from '@/lib/sort';
@@ -67,9 +67,18 @@ function MyStash() {
     const mine = items.filter((i) => !i.board_id || own.has(i.board_id));
     return board === 'all' ? mine : mine.filter((i) => i.board_id === board);
   }, [items, sharedItems, boards, board, sharedB]);
-  const toBuy = inBoard.filter((i) => !i.bought);
-  const bought = inBoard.filter((i) => i.bought);
+  // Kept between redraws, so sorting only runs again when the items, tab, store or sort change.
+  const toBuy = useMemo(() => inBoard.filter((i) => !i.bought), [inBoard]);
+  const bought = useMemo(() => inBoard.filter((i) => i.bought), [inBoard]);
   const tabItems = tab === 'tobuy' ? toBuy : bought;
+  const viewOnly = sharedB?.role === 'viewer';
+  // One tap handler for every card (so cards that didn't change don't redraw).
+  const openItem = useCallback((item: Item) => {
+    // View-only shared boards open the read-only view.
+    if (viewOnly) { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }
+    else router.push({ pathname: '/item/[id]', params: { id: item.id } });
+  }, [viewOnly]);
+  const renderItem = useCallback(({ item }: { item: Item }) => <ItemCard it={item} home={homeAmt(item)} onOpen={openItem} />, [homeAmt, openItem]);
   // Store list comes from the whole board (both tabs), so switching tabs keeps the same choice.
   const stores = useMemo(() => storesIn(inBoard), [inBoard]);
   // The chosen store isn't on this board anymore: show all.
@@ -208,17 +217,12 @@ function MyStash() {
           ListHeaderComponentStyle={s.head}
           contentContainerStyle={s.list}
           contentInsetAdjustmentBehavior="automatic"
-          renderItem={({ item }) => (
-            <ItemCard
-              it={item}
-              home={homeAmt(item)}
-              onPress={() => {
-                // View-only shared boards open the read-only view.
-                if (sharedB?.role === 'viewer') { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }
-                else router.push({ pathname: '/item/[id]', params: { id: item.id } });
-              }}
-            />
-          )}
+          renderItem={renderItem}
+          // Draw only what's near the screen: fewer photos in memory, quicker tab switches.
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           ListEmptyComponent={
             storeName ? (
               <Empty title={`Nothing from ${storeName} here`} text={tab === 'tobuy' ? 'Try the Bought tab, or clear the store filter.' : 'Try the To buy tab, or clear the store filter.'} />

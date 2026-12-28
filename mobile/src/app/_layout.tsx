@@ -1,15 +1,49 @@
 import { useLastNotificationResponse } from 'expo-notifications';
-import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, type Href } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
 import { OpenCheck } from '@/components/open-check';
 import { PageReaderProvider } from '@/components/page-reader';
 import { SetupProfile } from '@/components/setup-profile';
-import { Colors } from '@/constants/theme';
+import { ButtonColor, Colors, Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { installErrorLog, logError, setErrorScreen } from '@/lib/errors';
 import { enablePush, itemFromResponse, pathFromResponse, pushState } from '@/lib/push';
+
+// Log code errors from the very start (supabase/021_app_errors.sql).
+installErrorLog();
+
+/**
+ * Shown instead of closing the app when a screen fails to draw. The error is logged for the team;
+ * Try again draws the screen again, Go to my stash starts from the home screen.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === 'dark';
+  const c = Colors[dark ? 'dark' : 'light'];
+  const logged = useRef(false);
+  useEffect(() => { if (!logged.current) { logged.current = true; logError(error); } }, [error]);
+  return (
+    <View style={[styles.err, { backgroundColor: c.background }]}>
+      <Text style={[styles.errTitle, { color: c.text }]}>Oops, something went wrong</Text>
+      <Text style={[styles.errText, { color: c.muted }]}>We&apos;ve noted it so we can fix it. Your stash is safe.</Text>
+      <Pressable accessibilityRole="button" onPress={retry} style={[styles.errBtn, { backgroundColor: ButtonColor[dark ? 'dark' : 'light'] }]}>
+        <Text style={styles.errBtnText}>Try again</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => { try { router.replace('/'); } catch {} retry(); }} style={styles.errLink}>
+        <Text style={[styles.errLinkText, { color: c.accent }]}>Go to my stash</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Remembers the screen on show, so a logged error says where it happened. */
+function ScreenTracker() {
+  const path = usePathname();
+  useEffect(() => { setErrorScreen(path); }, [path]);
+  return null;
+}
 
 /** Keeps this phone's push token fresh and opens the item when a notification is tapped. */
 function PushBridge() {
@@ -43,6 +77,7 @@ function Gate() {
   const setup = !!session && !waiting && !!profile && !profile.username;
   return (
     <>
+    {Platform.OS !== 'web' ? <ScreenTracker /> : null}
     {Platform.OS !== 'web' ? <PushBridge /> : null}
     {Platform.OS !== 'web' ? <OpenCheck /> : null}
     <Stack screenOptions={{ headerShown: false }}>
@@ -87,3 +122,13 @@ export default function RootLayout() {
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  err: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
+  errTitle: { fontFamily: Fonts.serif, fontSize: 24, textAlign: 'center' },
+  errText: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  errBtn: { minHeight: 48, minWidth: 200, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, marginTop: 12 },
+  errBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', letterSpacing: 1.6, textTransform: 'uppercase' },
+  errLink: { minHeight: 44, justifyContent: 'center' },
+  errLinkText: { fontSize: 12, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
+});

@@ -12,7 +12,7 @@ import { Button } from '@/components/ui';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { useHomeAmount } from '@/lib/data';
+import { useHomeAmount, type Item } from '@/lib/data';
 import { boardLink, isSaved, openSharedBoard, rememberItem, setSaved, shareLink, type SharedBoard } from '@/lib/social';
 import { blockMap } from '@/lib/safety';
 import { rememberSort, savedSort, sortAndFilter, storesIn, type Sort } from '@/lib/sort';
@@ -106,13 +106,17 @@ export default function BoardPage() {
         ListHeaderComponent={header}
         contentContainerStyle={{ paddingBottom: 48 }}
         ListEmptyComponent={<Empty title="Nothing here yet" text="This board is empty for now." />}
-        renderItem={({ item }) => (
-          <ItemCard it={item} home={homeAmt(item)} onPress={() => { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }} />
-        )}
+        renderItem={({ item }) => <ItemCard it={item} home={homeAmt(item)} onOpen={openLook} />}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
       />
     </BackBar>
   );
 }
+
+/** Same function for every card, so unchanged cards don't redraw. */
+function openLook(item: Item) { rememberItem(item); router.push({ pathname: '/look/[id]', params: { id: item.id } }); }
 
 const s = StyleSheet.create({
   head: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12 },

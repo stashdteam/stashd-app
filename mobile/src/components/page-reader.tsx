@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { REPORT_SCRIPT } from '@/lib/page-report';
@@ -55,6 +55,22 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
   /** Stop reading (e.g. the server already found the price). */
   const cancel = useCallback(() => { if (done.current) finish({ ok: false, error: 'cancelled' }); }, [finish]);
 
+  /** Close the hidden page now (left the app, or the page's browser process crashed). */
+  const stopAll = useCallback((error: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    const rep = reportDone.current; reportDone.current = null;
+    const cb = done.current; done.current = null;
+    setJob(null);
+    rep?.(''); cb?.({ ok: false, error });
+  }, []);
+
+  // A store page loading in the background uses memory and battery, and iOS may close the app for it:
+  // stop as soon as Stashd leaves the screen (the check runs again next time it opens).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st !== 'active') stopAll('background'); });
+    return () => sub.remove();
+  }, [stopAll]);
+
   function onMessage(data: string) {
     if (reportDone.current) {
       if (!data.startsWith('STASHDCHECK')) return;
@@ -89,6 +105,12 @@ export function PageReaderProvider({ children }: { children: ReactNode }) {
             injectedJavaScript={job.report ? REPORT_SCRIPT : (job.slow ? 'window.__stashdSlow=1;' : '') + PAGE_SCRIPT}
             onMessage={(e) => onMessage(e.nativeEvent.data)}
             onError={() => { if (reportDone.current) return; finish({ ok: false, error: 'error' }); }}
+            // Heavy store pages can make the phone close the page's browser process. Without these, iOS waits
+            // for the timeout and Android closes the whole app.
+            onContentProcessDidTerminate={() => stopAll('error')}
+            onRenderProcessGone={() => stopAll('error')}
+            // Don't keep store pages' videos/sounds running in the hidden page.
+            allowsAirPlayForMediaPlayback={false}
             javaScriptEnabled
             domStorageEnabled
             sharedCookiesEnabled

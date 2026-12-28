@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -8,8 +8,24 @@ import { useCurrency } from '@/lib/auth';
 import { money, percentOff, type Item } from '@/lib/data';
 import { photoList, usePhotos } from '@/lib/photos';
 
-/** Grid card: 3:4 photo edge to edge, tag, store, title (max 2 lines), price (+ ≈ my currency). */
-export function ItemCard({ it, onPress, home }: { it: Item; onPress: () => void; home?: number | null }) {
+type Props = { it: Item; onOpen: (it: Item) => void; home?: number | null };
+
+/**
+ * Grid card: 3:4 photo edge to edge, tag, store, title (max 2 lines), price (+ ≈ my currency).
+ * Memoised: the Stash grid re-reads items every time it comes back into view, so a card only
+ * redraws when something it shows has changed (keeps scrolling and tab switches smooth).
+ */
+export const ItemCard = memo(ItemCardView, (a, b) => a.onOpen === b.onOpen && a.home === b.home && sameCard(a.it, b.it));
+
+const SHOWN: (keyof Item)[] = ['id', 'title', 'brand', 'url', 'image_url', 'price', 'was_price', 'currency', 'sold_out', 'price_changed_at', 'prev_price'];
+function sameCard(a: Item, b: Item) {
+  if (a === b) return true;
+  if (SHOWN.some((k) => a[k] !== b[k])) return false;
+  const x = a.images || [], y = b.images || [];
+  return x.length === y.length && x.every((u, n) => u === y[n]);
+}
+
+function ItemCardView({ it, onOpen, home }: Props) {
   const t = useTheme();
   const mine = useCurrency();
   const other = !!it.currency && it.currency !== mine && home != null;
@@ -23,7 +39,7 @@ export function ItemCard({ it, onPress, home }: { it: Item; onPress: () => void;
     Date.now() - new Date(it.price_changed_at).getTime() < 14 * 864e5;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onOpen(it)}
       accessibilityRole="button"
       accessibilityLabel={[it.brand, it.title, money(it.price, it.currency), other ? 'about ' + money(home, mine, true) : '', it.sold_out ? 'sold out' : '', dropped ? 'price dropped' : ''].filter(Boolean).join(', ')}
       style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>

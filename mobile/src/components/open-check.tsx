@@ -31,18 +31,22 @@ export function OpenCheck() {
           .or(`last_checked_at.is.null,last_checked_at.lt.${cutoff}`)
           .order('last_checked_at', { ascending: true, nullsFirst: true }).limit(40);
         const todo = (data || []).filter((it) => it.check_status === 'blocked' || it.check_status === 'other_currency' || (it.check_status !== 'ok' && pricesByLocation(it.url))).slice(0, 5);
+        let stopped = false;
         for (const it of todo) {
           // Give the app a moment first, so opening it stays quick.
           await new Promise((res) => setTimeout(res, 2500));
-          if (AppState.currentState !== 'active') break;
+          if (AppState.currentState !== 'active') { stopped = true; break; }
           const slow = pricesByLocation(it.url);
           const r = await read(it.url, slow ? 30000 : 20000, slow);
-          if (r.error === 'replaced') break;                    // the person started reading a link: stop for now
+          // The person started reading a link, or left the app: stop for now and try again next time.
+          if (r.error === 'replaced' || r.error === 'background') { stopped = true; break; }
           if (r.ok && r.price != null && (!r.currency || !it.currency || r.currency === it.currency)) {
             await sharePrice(it.url, { ...r, currency: r.currency || it.currency }, true);
           }
         }
-        await openCheckDone();
+        if (!stopped) await openCheckDone();
+      } catch {
+        // A failed check must never disturb the app; it runs again next time.
       } finally { running.current = false; }
     }
     const t = setTimeout(run, 4000);
