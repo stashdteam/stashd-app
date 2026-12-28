@@ -47,11 +47,26 @@ function stashdImgSrc(el) {
   return el.getAttribute('data-zoom-image') || el.getAttribute('data-zoom') || el.getAttribute('data-large') || el.getAttribute('data-full') ||
     best || el.getAttribute('data-src') || el.getAttribute('data-lazy') || el.getAttribute('data-original') || el.currentSrc || el.src || '';
 }
+/* Crossed out? Checked on the price and its 3 nearest wrappers only, by tag, by class name and by CSS. */
+/* A class name that also says new/now/current (noon's "oldAndNewPrices" box holds both prices) doesn't count. */
+var STRUCK_CLASS = /old|was|regular|compare|original|before|strike|crossed|has--special|list-?price/i;
 function stashdStruck(el) {
-  if (el.closest('del, s, strike, [class*="old" i], [class*="was" i], [class*="regular" i], [class*="compare" i], [class*="original" i], [class*="before" i], [class*="strike" i], [class*="crossed" i], [class*="has--special" i], [class*="list-price" i], [class*="listprice" i]')) return true;
-  for (var a = el, n = 0; a && n < 4; a = a.parentElement, n++) {
+  for (var a = el, n = 0; a && a.nodeType === 1 && n < 4; a = a.parentElement, n++) {
+    if (/^(DEL|S|STRIKE)$/.test(a.tagName)) return true;
+    var toks = String(a.getAttribute('class') || '').split(/\s+/);
+    for (var k = 0; k < toks.length; k++) if (STRUCK_CLASS.test(toks[k]) && !/new|now|current|final/i.test(toks[k])) return true;
     var cs = getComputedStyle(a);
     if (/line-through/.test(cs.textDecorationLine || cs.textDecoration || '')) return true;
+  }
+  return false;
+}
+/* An ad: the price itself ends in "Ad", or its card has an "Ad" / "Sponsored" badge (noon's ads are plain cards, not links). */
+function stashdIsAd(el, t) {
+  if (/(^|[\d\s.])(ad|sponsored|\u0625\u0639\u0644\u0627\u0646|\u0645\u0645\u0648\u0644)$/i.test(t)) return true;
+  for (var a = el.parentElement, n = 0; a && n < 4; a = a.parentElement, n++) {
+    var kids = a.querySelectorAll('*');
+    if (kids.length > 80) break;
+    for (var k = 0; k < kids.length; k++) if (/^(ad|ads|sponsored|promoted|\u0625\u0639\u0644\u0627\u0646|\u0645\u0645\u0648\u0644)$/i.test(stashdTxt(kids[k]))) return true;
   }
   return false;
 }
@@ -74,7 +89,7 @@ function stashdVisiblePrice() {
     var el = els[i], t = stashdTxt(el);
     if (!/\d/.test(t) || t.length > 24 || /%|\boff\b|save/i.test(t)) continue;
     if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          /* a wrapper holding two prices */
-    if (el.closest(SKIP) || !el.getClientRects().length || stashdOtherProduct(el)) continue;    /* other products (ads too), hidden copies */
+    if (el.closest(SKIP) || !el.getClientRects().length || stashdOtherProduct(el) || stashdIsAd(el, t)) continue;    /* other products (ads too), hidden copies */
     if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; /* banners above the product */
     if (stashdStruck(el)) struck.push(t); else if (!now) { now = t; nowEl = el; }
   }
@@ -86,7 +101,7 @@ function stashdVisiblePrice() {
     var near = a.querySelectorAll('*');
     for (var k = 0; k < near.length && k < 60 && !was; k++) {
       var x = near[k], xt = stashdTxt(x);
-      if (x === nowEl || stashdOtherProduct(x) || x.children.length > 2 || !/\d/.test(xt) || xt.length > 24 || /%/.test(xt) || (xt.match(/\d[\d.,]*/g) || []).length > 1) continue;
+      if (x === nowEl || stashdOtherProduct(x) || stashdIsAd(x, xt) || x.children.length > 2 || !/\d/.test(xt) || xt.length > 24 || /%/.test(xt) || (xt.match(/\d[\d.,]*/g) || []).length > 1) continue;
       if (stashdStruck(x) && x.getClientRects().length && num(xt) > nn * 1.005 && num(xt) < nn * 5) was = xt;
     }
   }
