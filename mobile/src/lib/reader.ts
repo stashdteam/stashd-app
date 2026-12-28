@@ -70,7 +70,10 @@ export function temuPhotos(url: string): string[] {
     if (!/(^|\.)temu\.com$/i.test(u.hostname)) return [];
     if (/\/login\.html$/i.test(u.pathname)) u = new URL(u.searchParams.get('from') || '');
     if (!u.searchParams.get('goods_id')) return [];
-    return [u.searchParams.get('thumb_url'), u.searchParams.get('share_img')].filter((x): x is string => !!x && /^https:\/\//.test(x));
+    // share_img is Temu's "Shop on Temu" promo card (photo + price banner): only when there's no product photo.
+    const ok = (x: string | null): x is string => !!x && /^https:\/\//.test(x);
+    const t = u.searchParams.get('thumb_url'), s = u.searchParams.get('share_img');
+    return ok(t) ? [t] : ok(s) ? [s] : [];
   } catch { return []; }
 }
 /** Stores whose share links open an "Open in our app" page with no price (price only inside their app). */

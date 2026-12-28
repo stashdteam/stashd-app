@@ -55,6 +55,15 @@ function stashdStruck(el) {
   }
   return false;
 }
+/* Inside a link to a different product page? (ads, "market" tiles, related cards: noon showed an ad's price.) */
+function stashdOtherProduct(el) {
+  var a = el.closest('a[href]'); if (!a) return false;
+  try {
+    var u = new URL(a.getAttribute('href'), location.href);
+    if (/^(javascript|mailto|tel):/i.test(u.protocol) || u.href.indexOf('#') === location.href.length) return false;
+    return u.pathname.replace(/\/+$/, '') !== location.pathname.replace(/\/+$/, '');
+  } catch (e) { return false; }
+}
 /* The prices shown on screen next to the product: { now, was } (was = crossed out). */
 function stashdVisiblePrice() {
   var h1 = document.querySelector('h1');
@@ -65,7 +74,7 @@ function stashdVisiblePrice() {
     var el = els[i], t = stashdTxt(el);
     if (!/\d/.test(t) || t.length > 24 || /%|\boff\b|save/i.test(t)) continue;
     if ((t.match(/\d[\d.,]*/g) || []).length > 1) continue;          /* a wrapper holding two prices */
-    if (el.closest(SKIP) || !el.getClientRects().length) continue;    /* other products, hidden copies */
+    if (el.closest(SKIP) || !el.getClientRects().length || stashdOtherProduct(el)) continue;    /* other products (ads too), hidden copies */
     if (h1 && (h1.compareDocumentPosition(el) & 2) && !el.closest('main, [class*="product" i]')) continue; /* banners above the product */
     if (stashdStruck(el)) struck.push(t); else if (!now) { now = t; nowEl = el; }
   }
@@ -77,7 +86,7 @@ function stashdVisiblePrice() {
     var near = a.querySelectorAll('*');
     for (var k = 0; k < near.length && k < 60 && !was; k++) {
       var x = near[k], xt = stashdTxt(x);
-      if (x === nowEl || x.children.length > 2 || !/\d/.test(xt) || xt.length > 24 || /%/.test(xt) || (xt.match(/\d[\d.,]*/g) || []).length > 1) continue;
+      if (x === nowEl || stashdOtherProduct(x) || x.children.length > 2 || !/\d/.test(xt) || xt.length > 24 || /%/.test(xt) || (xt.match(/\d[\d.,]*/g) || []).length > 1) continue;
       if (stashdStruck(x) && x.getClientRects().length && num(xt) > nn * 1.005 && num(xt) < nn * 5) was = xt;
     }
   }
@@ -180,7 +189,8 @@ function stashdTemuLogin() {
   try {
     var from = new URL(new URL(location.href).searchParams.get('from') || '');
     if (!from.searchParams.get('goods_id')) return null;
-    var im = [from.searchParams.get('thumb_url'), from.searchParams.get('share_img')].filter(function (u) { return /^https:\/\//.test(u || ''); });
+    var t = from.searchParams.get('thumb_url'), sh = from.searchParams.get('share_img'), ok = function (u) { return /^https:\/\//.test(u || ''); };
+    var im = ok(t) ? [t] : ok(sh) ? [sh] : []; /* share_img = Temu's promo card, only as a last resort */
     return { u: from.href, t: '', b: 'Temu', i: im[0] || '', p: '', c: '', s: false, vis: true, im: im, login: 'temu' };
   } catch (e) { return null; }
 }
@@ -258,9 +268,11 @@ function stashdRead() {
     var same = gal.filter(function (u) { return codes.some(function (c) { return u.indexOf(c) >= 0; }); });
     imgs = imgs.concat(same.length ? same : gal);
   }
-  var seen = {};
+  var seen = {}, promo = '';
+  try { if (/(^|\.)temu\.com$/i.test(location.hostname)) promo = new URL(location.href).searchParams.get('share_img') || ''; } catch (e) {}
   r.im = imgs.map(stashdAbs).filter(function (u) {
     if (!u || BAD_IMG.test(u) || BAD_HOST.test(u)) return false;
+    if (promo && u.replace(/[?#].*$/, '') === promo.replace(/[?#].*$/, '')) return false;   /* Temu's "Shop on Temu" promo card */
     /* The same photo on two addresses (store's image server and its back office) counts once: compare the file. */
     var k = u.replace(/[?#].*$/, '').replace(/_(\d+x\d*|\d*x\d+)(?=\.\w+$)/, '').split('/').slice(-2).join('/');
     if (seen[k]) return false; seen[k] = 1; return true;

@@ -232,16 +232,40 @@ function amazon(html: string, base: URL, out: Product) {
 
 // Sales the page's data for Google doesn't show (it often keeps the regular price, e.g. H&M Middle East),
 // read from the usual sale / old-price labels; and <picture> galleries for pages with few photos.
+// Is this spot of the page inside a link to a different product (an ad or a related product's card)?
+function otherProduct(html: string, at: number, base: URL): boolean {
+  const open = html.lastIndexOf("<a ", at), close = html.lastIndexOf("</a>", at);
+  if (open < 0 || close > open) return false;
+  const href = html.slice(open, open + 600).match(/href=["']([^"']+)["']/i)?.[1];
+  if (!href || /^(#|javascript:)/i.test(href)) return false;
+  try { return new URL(decode(href), base).pathname.replace(/\/+$/, "") !== base.pathname.replace(/\/+$/, ""); } catch { return false; }
+}
+
 function saleAndGallery(html: string, base: URL, out: Product) {
-  const val = (re: RegExp) => {
-    const m = html.match(re);
+  const val = (re: RegExp, src = html) => {
+    const m = src.match(re);
     if (!m) return null;
     const text = m[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);   // the first number inside the label
     return /\d/.test(text) ? num(text.match(/\d[\d.,]*/)?.[0]) : null;
   };
-  const sale = val(/class=["'][^"']*(?<!has--)(?:special--price|sale-price|price--sale|price-sale|final-price|price--final|now-price|price-now|price--current)[^"']*["'][^>]*>([\s\S]{0,300})/i);
-  const old = val(/class=["'][^"']*(?:has--special--price|old-price|price--old|was-price|price-was|compare-at|price--compare|regular-price|price--regular|original-price)[^"']*["'][^>]*>([\s\S]{0,300})/i);
-  if (sale && old && sale < old && (out.price == null || Math.abs(out.price - old) / old < 0.02)) { out.price = sale; out.was_price = old; }
+  // Sale + old price labels, read as pairs that sit next to each other (within ~800 characters), never from a card
+  // that links to another product (ads, "market" tiles, related strips: noon showed an ad's price as the sale price).
+  const labels = (re: RegExp) => [...html.matchAll(re)].map((m) => ({ at: m.index || 0, n: val(new RegExp(re.source, "i"), m[0]) }))
+    .filter((x) => x.n != null && !otherProduct(html, x.at, base)) as { at: number; n: number }[];
+  const sales = labels(/class=["'][^"']*(?<!has--)(?:special--price|sale-price|price--sale|price-sale|final-price|price--final|now-price|price-now|price--current)[^"']*["'][^>]*>([\s\S]{0,300})/gi);
+  const olds = labels(/class=["'][^"']*(?:has--special--price|old-price|price--old|was-price|price-was|compare-at|price--compare|regular-price|price--regular|original-price)[^"']*["'][^>]*>([\s\S]{0,300})/gi);
+  const near = (p: number, q: number, x: number) => Math.abs(p - q) / Math.max(p, q) < x;
+  let pair: { sale: number; old: number } | null = null;
+  for (const sl of sales) {
+    for (const od of olds) {
+      if (Math.abs(sl.at - od.at) > 800 || !(od.n > sl.n * 1.005 && od.n < sl.n * 5)) continue;
+      // Best: the shown price is the product data's price (keep it, add the old one). Else: the data holds the old price (H&M).
+      if (out.price == null || near(sl.n, out.price, 0.02)) { pair = { sale: sl.n, old: od.n }; break; }
+      if (!pair && near(od.n, out.price, 0.02)) pair = { sale: sl.n, old: od.n };
+    }
+    if (pair && (out.price == null || near(pair.sale, out.price, 0.02))) break;
+  }
+  if (pair) { out.price = pair.sale; out.was_price = pair.old; }
   const distinct = new Set((out.images || []).concat(out.image_url || "").filter(Boolean).map((u) => u.replace(/[?#].*$/, "")));
   if (distinct.size >= 3) return;
   const gal: string[] = [];
@@ -274,7 +298,10 @@ function temuLogin(base: URL): Product | null {
   try {
     const from = /\/login\.html$/i.test(base.pathname) ? new URL(base.searchParams.get("from") || "") : base;
     if (!from.searchParams.get("goods_id")) return null;
-    const images = [from.searchParams.get("thumb_url"), from.searchParams.get("share_img")].filter((u): u is string => !!u && /^https:\/\//.test(u));
+    // share_img is Temu's "Shop on Temu" promo card (photo + price banner): only when there's no product photo.
+    const ok = (u: string | null): u is string => !!u && /^https:\/\//.test(u);
+    const t = from.searchParams.get("thumb_url"), sh = from.searchParams.get("share_img");
+    const images = ok(t) ? [t] : ok(sh) ? [sh] : [];
     return { ok: true, login: true, title: "", brand: "Temu", image_url: images[0] || "", images, price: null, was_price: null, currency: "", sold_out: false, sizes: [] };
   } catch { return null; }
 }

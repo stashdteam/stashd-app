@@ -1129,7 +1129,9 @@
       var u = new URL(url); if (!/(^|\.)temu\.com$/i.test(u.hostname)) return [];
       if (/\/login\.html$/i.test(u.pathname)) u = new URL(u.searchParams.get('from') || '');
       if (!u.searchParams.get('goods_id')) return [];
-      return [u.searchParams.get('thumb_url'), u.searchParams.get('share_img')].filter(function (x) { return x && /^https:\/\//.test(x); });
+      // share_img is Temu's "Shop on Temu" promo card (photo + price banner): only when there's no product photo.
+      var ok = function (x) { return x && /^https:\/\//.test(x); }, t = u.searchParams.get('thumb_url'), s = u.searchParams.get('share_img');
+      return ok(t) ? [t] : ok(s) ? [s] : [];
     } catch (e) { return []; }
   }
   function linkKey(u) {
