@@ -81,7 +81,8 @@
           "cameraPermission": "Stashd uses the camera to photograph a product you want to stash.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

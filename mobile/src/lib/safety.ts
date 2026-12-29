@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { friendly } from './validate';
 
 export type ReportKind = 'profile' | 'board' | 'item';
 export const REASONS: [string, string][] = [
@@ -13,7 +14,7 @@ export const REASONS: [string, string][] = [
 /** Send a report. The database fills in whose it is and pings the Stashd team. */
 export async function report(kind: ReportKind, targetId: string, reason: string, note?: string) {
   const r = await supabase.from('reports').insert({ kind, target_id: targetId, reason, note: note?.trim() || null });
-  if (r.error) return /42P01|relation .*reports/.test(r.error.message) ? 'Reporting isn\'t switched on yet.' : r.error.message;
+  if (r.error) return /42P01|relation .*reports/.test(r.error.message) ? 'Reporting isn\'t switched on yet.' : friendly(r.error);
   return '';
 }
 

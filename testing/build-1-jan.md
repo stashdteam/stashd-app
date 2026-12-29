@@ -45,12 +45,17 @@
 ## LAYOUT
 - Add and Stash screens scroll clear of the floating tab bar.
 
-## APPROVED, NOT BUILT YET (security review)
-- Connected stores per Stashd account; store sign-ins wiped on sign out / account switch / delete.
-- Sign-in kept in the iPhone keychain instead of plain app storage.
-- (Website/database parts: report limits, photo deletion with the account, upload limits, safer link reading.)
+## SECURITY (from the security review)
+- Connected stores belong to one Stashd account: Shein/Temu sign-ins are wiped on sign out, account delete, or when another account signs in on the same phone.
+- After installing, Shein/Temu need connecting once more (the old sign-ins are wiped once, since we can't tell whose they were).
+- Sign-in is kept encrypted, with the key in the iPhone keychain (you stay signed in through the update).
+- Deleting your account also deletes every photo you uploaded.
+- Photos: images only, up to 5 MB.
+- Too many reports in an hour: "You've sent a lot of reports this hour. Please try again later."
+- Not included: the shared-price safety check (waiting for your decision).
 
 ## TO TEST AFTER INSTALLING
+- Still signed in after the update. Sign out, sign in with a 2nd account: Settings > Connected stores shows nothing connected.
 - Use the app with lots of photos, then switch to another app and back several times: no crash.
 - noon item → Refresh price → EGP 19,756, was 25,000.
 - Temu link → first photo is the clean product photo.

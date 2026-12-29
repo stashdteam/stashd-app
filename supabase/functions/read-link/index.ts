@@ -38,11 +38,41 @@ export function safeUrl(raw: string): URL | null {
   return u;
 }
 
+// A public-looking name can still point at a private address (e.g. evil.example -> 10.0.0.1, or the cloud's
+// metadata server). Look up the name and refuse private, loopback, link-local and reserved addresses.
+// Checked before every hop, redirects included.
+export function privateIp(ip: string): boolean {
+  const a = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  const m4 = a.match(/^(?:::ffff:)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m4) {
+    const [x, y] = [+m4[1], +m4[2]];
+    return x === 0 || x === 10 || x === 127 || (x === 100 && y >= 64 && y <= 127) || (x === 169 && y === 254) ||
+      (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 192 && y === 0) ||
+      (x === 198 && (y === 18 || y === 19)) || x >= 224;
+  }
+  if (a.includes(":")) {
+    return a === "::" || a === "::1" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a) || /^ff/.test(a) || a.startsWith("64:ff9b") || a.startsWith("2001:db8");
+  }
+  return true;   // not an address we understand: refuse
+}
+
+async function publicHost(host: string): Promise<boolean> {
+  // deno-lint-ignore no-explicit-any
+  const dns = (globalThis as any).Deno?.resolveDns;
+  if (typeof dns !== "function") return true;   // runtime without DNS lookups: the name rules in safeUrl still apply
+  const found: string[] = [];
+  for (const kind of ["A", "AAAA"]) {
+    try { found.push(...(await dns(host, kind)) as string[]); } catch { /* no records of this kind */ }
+  }
+  return found.length > 0 && !found.some(privateIp);
+}
+
 async function get(url: URL, accept: string, ms = 9000): Promise<{ status: number; type: string; text: string; url: URL } | null> {
   let cur = url;
   for (let hop = 0; hop < 5; hop++) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms);
+    if (!(await publicHost(cur.hostname))) { clearTimeout(t); return null; }
     let res: Response;
     try {
       res = await fetch(cur, {

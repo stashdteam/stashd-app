@@ -44,8 +44,24 @@ export function choosePhoto(onPicked: (uri: string) => void, onError: (m: string
 /** Upload to the "photos" bucket in my own folder; returns the public address. */
 export async function uploadPhoto(uid: string, localUri: string) {
   const body = await (await fetch(localUri)).arrayBuffer();
+  // Same limit as the website and the photos bucket (022). Photos are already JPEG, shrunk to 1200 px.
+  if (body.byteLength > 5242880) throw new Error('That photo is too big (over 5 MB). Try another one.');
   const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
   const r = await supabase.storage.from('photos').upload(path, body, { contentType: 'image/jpeg', upsert: false });
   if (r.error) throw r.error;
   return supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
+}
+
+/**
+ * Delete every photo I uploaded (my folder in "photos"), before deleting my account. The database can't
+ * remove Storage files itself, so this goes through Storage. Same steps as the website's deleteAccount().
+ */
+export async function deleteMyPhotos(uid: string) {
+  const bucket = supabase.storage.from('photos');
+  for (let round = 0; round < 50; round++) {
+    const l = await bucket.list(uid, { limit: 1000 });
+    if (l.error || !l.data?.length) return;
+    const r = await bucket.remove(l.data.map((f) => `${uid}/${f.name}`));
+    if (r.error) return;
+  }
 }

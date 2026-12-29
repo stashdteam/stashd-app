@@ -13,6 +13,7 @@ import { WEBSITE } from '@/lib/config';
 import { blockedPeople, setBlock } from '@/lib/safety';
 import { STORES, hostOf, useConnectedStores } from '@/lib/stores';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
+import { deleteMyPhotos } from '@/lib/photo';
 import { supabase } from '@/lib/supabase';
 import { fmtDate, nextUsernameChange, useUsernameCheck } from '@/lib/username';
 import { CURRENCIES, cleanUsername, friendly, usernameFormat } from '@/lib/validate';
@@ -84,6 +85,7 @@ export default function Settings() {
     Alert.alert('Delete your account?', 'Your boards, items and profile are deleted for good. This can\'t be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete account', style: 'destructive', onPress: async () => {
+        if (session) await deleteMyPhotos(session.user.id).catch(() => {});
         const r = await supabase.rpc('delete_my_account');
         if (r.error) return setErr(friendly(r.error));
         await supabase.auth.signOut();

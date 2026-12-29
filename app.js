@@ -124,6 +124,9 @@
     photo: function (it, dataUrl) {
       if (!CLOUD) return Promise.resolve(dataUrl);
       return fetch(dataUrl).then(function (r) { return r.blob(); }).then(function (blob) {
+        // Same limits as the app (photo.ts) and the photos bucket (022): images only, up to 5 MB.
+        if (!/^image\//.test(blob.type)) throw new Error('That file isn\'t a photo. Pick a JPEG or PNG.');
+        if (blob.size > 5242880) throw new Error('That photo is too big (over 5 MB). Try another one.');
         var path = user.id + '/' + it.id + '-' + Date.now() + '.jpg';
         return sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true }).then(function (r) {
           if (r.error) throw r.error;
@@ -1447,8 +1450,13 @@
   async function deleteAccount() {
     if (CLOUD) {
       try {
-        var l = await sb.storage.from('photos').list(user.id, { limit: 1000 });
-        if (l.data && l.data.length) await sb.storage.from('photos').remove(l.data.map(function (f) { return user.id + '/' + f.name; }));
+        // Same steps as the app's deleteMyPhotos(): every photo in my folder, 1000 at a time.
+        for (var round = 0; round < 50; round++) {
+          var l = await sb.storage.from('photos').list(user.id, { limit: 1000 });
+          if (l.error || !l.data || !l.data.length) break;
+          var rm = await sb.storage.from('photos').remove(l.data.map(function (f) { return user.id + '/' + f.name; }));
+          if (rm.error) break;
+        }
       } catch (e) {}
       var r = await sb.rpc('delete_my_account');
       if (r.error) return toast("Couldn't delete your account. " + friendly(r.error));
@@ -2293,7 +2301,7 @@
       this.disabled = true;
       var note = s.querySelector('#rpNote').value.trim();
       var r = await sb.from('reports').insert({ kind: kind, target_id: targetId, reason: pick, note: note || null });
-      if (r.error) { this.disabled = false; err.textContent = /own/.test(r.error.message) ? r.error.message : 'Couldn\'t send that. Check your connection and try again.'; return; }
+      if (r.error) { this.disabled = false; err.textContent = /report_limit/.test(r.error.message) ? REPORT_LIMIT : /own/.test(r.error.message) ? r.error.message : 'Couldn\'t send that. Check your connection and try again.'; return; }
       var d = sheet('<h2>Thanks for telling us</h2><p class="muted" style="margin-bottom:1rem">We\'ll look at it within 24 hours and remove anything that breaks our rules.</p>' +
         (owner && owner.id ? '<button class="btn block danger" type="button" id="alsoBlock">Also block ' + esc(owner.username ? '@' + owner.username : 'this person') + '</button>' : '') +
         '<button class="btn block" type="button" id="rpDone">Done</button>');
@@ -2303,6 +2311,7 @@
   }
   /* ---------- Something wrong? reports (supabase/018_issue_reports.sql) ----------
      Same words and rules as the app (mobile/src/lib/issues.ts, report-issue.tsx, issues.tsx). */
+  var REPORT_LIMIT = 'You\'ve sent a lot of reports this hour. Please try again later.';   // same words as the app (validate.ts)
   var ISSUE_PROBLEMS = [['price', 'Wrong price'], ['old_price', 'Wrong old price / sale'], ['photos', 'Wrong or missing photos'], ['name', 'Wrong name'], ['stock', 'Wrong sold out / in stock'], ['other', 'Something else']];
   var ISSUE_STATUS = { new: 'New', looking: 'Looking into it', need_info: 'Need more info', fixed: 'Fixed', wont_fix: 'Won\'t fix' };
   function issueStore(url, brand) { if (brand) return brand; try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return null; } }
@@ -2339,7 +2348,7 @@
         expected: (s.querySelector('#isExp').value.trim().slice(0, 190)) || null, note: (s.querySelector('#isNote').value.trim().slice(0, 1990)) || null,
         read: rd, page: null, device: 'web ' + (/iPhone|iPad|Android/i.test(navigator.userAgent) ? 'phone' : 'computer')
       });
-      if (r.error) { this.disabled = false; this.textContent = 'Send report'; err.textContent = 'Couldn\'t send that. Check your connection and try again.'; return; }
+      if (r.error) { this.disabled = false; this.textContent = 'Send report'; err.textContent = /report_limit/.test(r.error.message) ? REPORT_LIMIT : 'Couldn\'t send that. Check your connection and try again.'; return; }
       var d = sheet('<h2>Thanks, that really helps.</h2><p class="muted" style="margin-bottom:1rem">The Stashd team will look at this store page and fix how Stashd reads it. You can still change the name and price yourself.</p><button class="btn primary block" type="button" id="isDone">Done</button>');
       d.querySelector('#isDone').onclick = closeSheet;
     };

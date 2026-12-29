@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
+import { forgetStores, setStoreOwner } from './stores';
 import { supabase } from './supabase';
 import { defaultCurrency } from './validate';
 
@@ -35,6 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
       setSession(data.session);
+      // Store sign-ins (Connected stores) belong to one Stashd account: see stores.ts.
+      if (data.session) setStoreOwner(data.session.user.id).catch(() => {});
       await loadProfile(data.session);
       setLoading(false);
     });
@@ -44,7 +47,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Forget the last account's profile at once, so the app waits for this one.
         setProfile((p) => (p && s && p.id === s.user.id ? p : null));
         // Supabase asks not to call it from inside this callback (it can stall): run it right after.
-        setTimeout(() => { loadProfile(s); }, 0);
+        setTimeout(() => {
+          loadProfile(s);
+          if (event === 'SIGNED_OUT') forgetStores().catch(() => {});
+          else if (s) setStoreOwner(s.user.id).catch(() => {});
+        }, 0);
       }
     });
     return () => data.subscription.unsubscribe();
