@@ -46,15 +46,17 @@ function ItemCardView({ it, onOpen, home }: Props) {
       <View style={[s.ph, { backgroundColor: t.mode === 'dark' ? '#2E1A20' : '#F3E8EA' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {shown.length > 1 && w ? (
           // Swipe through the photos right on the board; a tap still opens the item. Each page is exactly the
-          // card's 3:4 photo box; only the photos next to the one on screen are loaded.
+          // card's 3:4 photo box; only the photos next to the one on screen are loaded. enforceEarlyResizing (on every
+          // product photo): shrink big store photos while decoding, off the main thread. Without it iOS resized them on
+          // the main thread, and build 27 was closed by iOS for freezing 10 s (crash log 25 Dec 2026).
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} nestedScrollEnabled
             style={{ width: w, height: w * 4 / 3 }} decelerationRate="fast" disableIntervalMomentum
             scrollEventThrottle={32} onScroll={(e) => { const n = Math.round(e.nativeEvent.contentOffset.x / w); if (n !== page) setPage(n); }}>
             {shown.map((u, n) => Math.abs(n - page) <= 1
-              ? <Image key={u} source={{ uri: u }} style={{ width: w, height: w * 4 / 3 }} contentFit="cover" transition={120} recyclingKey={u} onError={() => failed(u)} />
+              ? <Image key={u} source={{ uri: u }} enforceEarlyResizing style={{ width: w, height: w * 4 / 3 }} contentFit="cover" transition={120} recyclingKey={u} onError={() => failed(u)} />
               : <View key={u} style={{ width: w, height: w * 4 / 3 }} />)}
           </ScrollView>
-        ) : shown[0] ? <Image key={shown[0]} source={{ uri: shown[0] }} style={s.img} contentFit="cover" transition={150} onError={() => failed(shown[0])} /> : null}
+        ) : shown[0] ? <Image key={shown[0]} source={{ uri: shown[0] }} enforceEarlyResizing style={s.img} contentFit="cover" transition={150} onError={() => failed(shown[0])} /> : null}
         {shown.length > 1 && w ? (
           <View style={s.dots} pointerEvents="none">
             {shown.map((u, n) => <View key={u} style={[s.dot, n === page ? s.dotOn : null]} />)}

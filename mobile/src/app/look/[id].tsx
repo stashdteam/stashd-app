@@ -95,7 +95,7 @@ export default function LookPage() {
       <SafetyMenu kind="item" targetId={it.id} owner={it.user_id ? { id: it.user_id } : null}
         onBlocked={() => (router.canGoBack() ? router.back() : router.replace('/'))} /></View>}>
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
-        {cover ? <Image key={cover} source={{ uri: cover }} onError={() => failed(cover)} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
+        {cover ? <Image key={cover} source={{ uri: cover }} enforceEarlyResizing onError={() => failed(cover)} style={{ width, aspectRatio: 3 / 4 }} contentFit="cover" accessibilityLabel={it.title || 'Product photo'} /> : null}
         <View style={s.body}>
           {it.brand ? <Text style={[s.brand, { color: t.muted }]}>{it.brand}</Text> : null}
           <Text style={[s.title, { color: t.text }]}>{it.title || 'Untitled'}</Text>

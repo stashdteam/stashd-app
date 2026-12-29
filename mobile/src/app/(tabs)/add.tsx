@@ -288,7 +288,7 @@ function AddForm({ uid }: { uid: string }) {
                   style={[s.ph, { backgroundColor: t.surface, borderColor: t.accent }, !(photo || pCover) && s.phEmpty]}>
                   {photo || pCover ? (
                     <>
-                      <Image key={photo || pCover} source={{ uri: photo || pCover }} style={s.img} contentFit="cover" onError={() => { if (!photo) photoFailed(pCover); }} />
+                      <Image key={photo || pCover} source={{ uri: photo || pCover }} enforceEarlyResizing style={s.img} contentFit="cover" onError={() => { if (!photo) photoFailed(pCover); }} />
                       <View style={s.phBadge}><Text style={s.phBadgeText}>Change</Text></View>
                     </>
                   ) : (

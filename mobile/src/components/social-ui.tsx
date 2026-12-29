@@ -36,7 +36,7 @@ export function BoardTile({ name, cover, line, tag, onPress, onLongPress }: { na
   const t = useTheme();
   const bg = t.mode === 'dark' ? '#2E1A20' : '#F3E8EA';
   const im = (u: string | undefined, st: object) => (
-    <View style={[st, { backgroundColor: bg }]}>{u ? <Image source={{ uri: u }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}</View>
+    <View style={[st, { backgroundColor: bg }]}>{u ? <Image source={{ uri: u }} enforceEarlyResizing style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}</View>
   );
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${line}`} accessibilityHint={onLongPress ? 'Long press to share' : undefined}
